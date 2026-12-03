@@ -212,7 +212,7 @@ jobs:
           See the README for commands, enforced settings, and defaults. Repeater firmware only."
             release=$(gh api -X POST "repos/${GITHUB_REPOSITORY}/releases" \
               -f tag_name="$RELEASE_TAG" -f name="$RELEASE_NAME" -f body="$body" \
-              -F draft=true -F make_latest=false)
+              -F draft=true -f make_latest=false)
           fi
           release_id=$(jq -r .id <<< "$release")
           existing=$(gh api --paginate "repos/${GITHUB_REPOSITORY}/releases/${release_id}/assets?per_page=100" --jq '.[].name')
