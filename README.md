@@ -1,7 +1,6 @@
 # SaveMeshcore repeater filtering patch
 
-This fork follows the latest official MeshCore repeater release and adds configurable packet filtering to repeater firmware. It does not follow the upstream development branches. New official `repeater-vX.Y.Z` releases are merged automatically while retaining these filters.
-
+This fork follows the latest official MeshCore repeater release and adds configurable packet filtering to repeater firmware. It does not follow the upstream development branches. 
 SaveMeshcore is for **repeater firmware only**. The patch changes only `examples/simple_repeater`, and this fork builds and checks only repeater targets. For companion, room server, or sensor firmware, use official MeshCore.
 
 The filter commands are available only in repeater firmware. Changes are saved immediately and remain active after reboot. Run a command without `on` or `off` to show its current state.
