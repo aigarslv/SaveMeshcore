@@ -1,8 +1,6 @@
 name: Sync upstream repeater release
 
 on:
-  schedule:
-    - cron: '17 5 * * *'
   workflow_dispatch:
 
 # Validation executes newly merged upstream code, so it is read-only. Only the
