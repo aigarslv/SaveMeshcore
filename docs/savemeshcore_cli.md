@@ -32,7 +32,7 @@ These settings keep their upstream meaning:
 **Usage:**
 - `filter`
 
-**Example reply:** `> 1byte off, data on, public off`
+**Example reply:** `> 1byte on, data on, public off`
 
 **Note:** Shows the state of every SaveMeshcore filter in one reply, so all of them can be checked with a single remote request.
 
@@ -44,9 +44,9 @@ These settings keep their upstream meaning:
 - `filter 1byte on`
 - `filter 1byte off`
 
-**Default:** `off`
+**Default:** `on`
 
-**Note:** When `on`, the repeater does not forward flood packets that use 1-byte path hashes and have already traversed at least one hop. Flood packets with 2-byte or 3-byte path hashes, zero-hop packets (no path yet), and direct-routed packets are still forwarded.
+**Note:** The first boot after updating to this firmware turns this filter on, even if it was saved as `off` before. After that, `filter 1byte off` is saved and stays off across reboots. When `on`, the repeater does not forward flood packets that use 1-byte path hashes and have already traversed at least one hop. Flood packets with 2-byte or 3-byte path hashes, zero-hop packets (no path yet), and direct-routed packets are still forwarded.
 
 ---
 

@@ -49,6 +49,11 @@ void FilterPrefs::sanitise() {
 void FilterPrefs::begin(FILESYSTEM* fs) {
   if (loadFile(fs, FILTER_PREFS_FILE, *this)) {
     sanitise();
+    if (version < FILTER_PREFS_VERSION) {
+      filter_1byte = 1;
+      version = FILTER_PREFS_VERSION;
+      save(fs);
+    }
     return;
   }
 
@@ -57,6 +62,8 @@ void FilterPrefs::begin(FILESYSTEM* fs) {
   LegacyNodePrefs legacy(this);
   loadFile(fs, "/prefs.json", legacy);
   sanitise();
+  filter_1byte = 1;   // forced on once after an update; 'filter 1byte off' persists from now on
+  version = FILTER_PREFS_VERSION;
   save(fs);
 }
 

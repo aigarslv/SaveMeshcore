@@ -12,10 +12,10 @@ TEST(FilterPrefs, FreshDeviceGetsDefaultsAndWritesFile) {
   MockFS fs;
   FilterPrefs p;
   p.begin(&fs);
-  EXPECT_EQ(p.filter_1byte, 0);
+  EXPECT_EQ(p.filter_1byte, 1);
   EXPECT_EQ(p.filter_data, 1);
   EXPECT_EQ(p.filter_public, 0);
-  EXPECT_EQ(sidecar(fs), "{f_1byte:0,f_data:1,f_public:0}");
+  EXPECT_EQ(sidecar(fs), "{f_1byte:1,f_data:1,f_public:0,f_ver:2}");
 }
 
 TEST(FilterPrefs, StockPrefsWithoutFilterKeysKeepDefaults) {
@@ -23,14 +23,14 @@ TEST(FilterPrefs, StockPrefsWithoutFilterKeysKeepDefaults) {
   fs.files["/prefs.json"] = "{name:\"x\",repeat:{disable:0,f_max:64,loop:0},radio:{freq:869.5}}";
   FilterPrefs p;
   p.begin(&fs);
-  EXPECT_EQ(p.filter_1byte, 0);
+  EXPECT_EQ(p.filter_1byte, 1);
   EXPECT_EQ(p.filter_data, 1);
   EXPECT_EQ(p.filter_public, 0);
 }
 
 TEST(FilterPrefs, MigratesSettingsSavedByOlderBuilds) {
   MockFS fs;
-  fs.files["/prefs.json"] = "{name:\"x\",repeat:{disable:0,loop:0,f_data:0,f_1byte:1},room:{rd_only:1}}";
+  fs.files["/prefs.json"] = "{name:\"x\",repeat:{disable:0,loop:0,f_data:0,f_1byte:0},room:{rd_only:1}}";
   FilterPrefs p;
   p.begin(&fs);
   EXPECT_EQ(p.filter_data, 0);
@@ -46,7 +46,7 @@ TEST(FilterPrefs, MigratesSettingsSavedByOlderBuilds) {
 TEST(FilterPrefs, SidecarWinsOverRewrittenStockPrefs) {
   // Stock firmware rewrote /prefs.json without our keys; the sidecar keeps the choice.
   MockFS fs;
-  fs.files[FILTER_PREFS_FILE] = "{f_1byte:0,f_data:0,f_public:1}";
+  fs.files[FILTER_PREFS_FILE] = "{f_1byte:0,f_data:0,f_public:1,f_ver:2}";
   fs.files["/prefs.json"] = "{repeat:{loop:0}}";
   FilterPrefs p;
   p.begin(&fs);
@@ -58,22 +58,56 @@ TEST(FilterPrefs, SaveAndReloadRoundTrip) {
   MockFS fs;
   FilterPrefs p;
   p.begin(&fs);
-  p.filter_1byte = 1;
+  p.filter_1byte = 0;
   p.filter_data = 0;
   p.filter_public = 1;
   ASSERT_TRUE(p.save(&fs));
-  EXPECT_EQ(sidecar(fs), "{f_1byte:1,f_data:0,f_public:1}");
+  EXPECT_EQ(sidecar(fs), "{f_1byte:0,f_data:0,f_public:1,f_ver:2}");
 
   FilterPrefs q;
   q.begin(&fs);
-  EXPECT_EQ(q.filter_1byte, 1);
+  EXPECT_EQ(q.filter_1byte, 0);
   EXPECT_EQ(q.filter_data, 0);
   EXPECT_EQ(q.filter_public, 1);
 }
 
+TEST(FilterPrefs, OldSidecarWithoutVersionForcesOneByteOnOnce) {
+  MockFS fs;
+  fs.files[FILTER_PREFS_FILE] = "{f_1byte:0,f_data:0,f_public:1}";
+  FilterPrefs p;
+  p.begin(&fs);
+  EXPECT_EQ(p.filter_1byte, 1);
+  EXPECT_EQ(p.filter_data, 0);
+  EXPECT_EQ(p.filter_public, 1);
+  EXPECT_EQ(sidecar(fs), "{f_1byte:1,f_data:0,f_public:1,f_ver:2}");
+}
+
+TEST(FilterPrefs, OneByteOffSurvivesRebootAfterMigration) {
+  MockFS fs;
+  fs.files[FILTER_PREFS_FILE] = "{f_1byte:0,f_data:1,f_public:0}";
+  FilterPrefs p;
+  p.begin(&fs);
+  ASSERT_EQ(p.filter_1byte, 1);
+  p.filter_1byte = 0;
+  ASSERT_TRUE(p.save(&fs));
+  for (int boot = 0; boot < 3; boot++) {
+    FilterPrefs q;
+    q.begin(&fs);
+    EXPECT_EQ(q.filter_1byte, 0);
+  }
+}
+
+TEST(FilterPrefs, CurrentVersionKeepsSavedOff) {
+  MockFS fs;
+  fs.files[FILTER_PREFS_FILE] = "{f_1byte:0,f_data:1,f_public:0,f_ver:2}";
+  FilterPrefs p;
+  p.begin(&fs);
+  EXPECT_EQ(p.filter_1byte, 0);
+}
+
 TEST(FilterPrefs, MissingKeyKeepsItsDefault) {
   MockFS fs;
-  fs.files[FILTER_PREFS_FILE] = "{f_1byte:1}";
+  fs.files[FILTER_PREFS_FILE] = "{f_1byte:1,f_ver:2}";
   FilterPrefs p;
   p.begin(&fs);
   EXPECT_EQ(p.filter_1byte, 1);
@@ -83,7 +117,7 @@ TEST(FilterPrefs, MissingKeyKeepsItsDefault) {
 
 TEST(FilterPrefs, NonBooleanValuesAreNormalised) {
   MockFS fs;
-  fs.files[FILTER_PREFS_FILE] = "{f_1byte:7,f_data:0,f_public:200}";
+  fs.files[FILTER_PREFS_FILE] = "{f_1byte:7,f_data:0,f_public:200,f_ver:2}";
   FilterPrefs p;
   p.begin(&fs);
   EXPECT_EQ(p.filter_1byte, 1);
