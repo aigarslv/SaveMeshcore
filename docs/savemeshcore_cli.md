@@ -32,7 +32,7 @@ These settings keep their upstream meaning:
 **Usage:**
 - `filter`
 
-**Example reply:** `> 1byte off, data on, public off`
+**Example reply:** `> 1byte on, data on, public off`
 
 **Note:** Shows the state of every SaveMeshcore filter in one reply, so all of them can be checked with a single remote request.
 
@@ -44,9 +44,9 @@ These settings keep their upstream meaning:
 - `filter 1byte on`
 - `filter 1byte off`
 
-**Default:** `off`
+**Default:** `on`
 
-**Note:** When `on`, the repeater does not forward flood packets that use 1-byte path hashes and have already traversed at least one hop. Flood packets with 2-byte or 3-byte path hashes, zero-hop packets (no path yet), and direct-routed packets are still forwarded.
+**Note:** The first boot after updating to this firmware turns this filter on, even if it was saved as `off` before. After that, `filter 1byte off` is saved and stays off across reboots. When `on`, the repeater does not forward flood packets that use 1-byte path hashes and have already traversed at least one hop. Flood packets with 2-byte or 3-byte path hashes, zero-hop packets (no path yet), and direct-routed packets are still forwarded.
 
 ---
 
@@ -68,9 +68,9 @@ These settings keep their upstream meaning:
 - `filter public on`
 - `filter public off`
 
-**Default:** `off`
+**Default:** `on`
 
-**Note:** When `on`, the repeater does not forward group messages (GRP_TXT and GRP_DATA) on the default Public channel. The repeater checks the packet's MAC with the published Public channel key without decrypting the message. MeshCore uses a 16-bit channel MAC, so a non-Public channel that also uses hash byte `0x11` has a 1-in-65,536 false-match probability per candidate packet.
+**Note:** The first boot after updating to this firmware turns this filter on, even if it was saved as `off` before. After that, `filter 1byte off` is saved and stays off across reboots. When `on`, the repeater does not forward group messages (GRP_TXT and GRP_DATA) on the default Public channel. The repeater checks the packet's MAC with the published Public channel key without decrypting the message. MeshCore uses a 16-bit channel MAC, so a non-Public channel that also uses hash byte `0x11` has a 1-in-65,536 false-match probability per candidate packet.
 
 On/off arguments are case-insensitive and ignore trailing spaces, so
 `filter data ON` and `filter data on ` both work.
