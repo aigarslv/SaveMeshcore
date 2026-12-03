@@ -68,9 +68,9 @@ These settings keep their upstream meaning:
 - `filter public on`
 - `filter public off`
 
-**Default:** `on`
+**Default:** `off`
 
-**Note:** The first boot after updating to this firmware turns this filter on, even if it was saved as `off` before. After that, `filter 1byte off` is saved and stays off across reboots. When `on`, the repeater does not forward group messages (GRP_TXT and GRP_DATA) on the default Public channel. The repeater checks the packet's MAC with the published Public channel key without decrypting the message. MeshCore uses a 16-bit channel MAC, so a non-Public channel that also uses hash byte `0x11` has a 1-in-65,536 false-match probability per candidate packet.
+**Note:** When `on`, the repeater does not forward group messages (GRP_TXT and GRP_DATA) on the default Public channel. The repeater checks the packet's MAC with the published Public channel key without decrypting the message. MeshCore uses a 16-bit channel MAC, so a non-Public channel that also uses hash byte `0x11` has a 1-in-65,536 false-match probability per candidate packet.
 
 On/off arguments are case-insensitive and ignore trailing spaces, so
 `filter data ON` and `filter data on ` both work.
