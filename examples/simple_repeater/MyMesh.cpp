@@ -588,7 +588,7 @@ bool MyMesh::allowPacketForward(const mesh::Packet *packet) {
     }
   }
   if (savemesh::shouldDropOneByte(packet, _filter_prefs.filter_1byte)) {
-    MESH_DEBUG_PRINTLN("allowPacketForward: 1-byte path hash flood packet filtered");
+    MESH_DEBUG_PRINTLN("allowPacketForward: 1-byte path hash packet filtered");
     return false;
   }
   if (savemesh::shouldDropData(packet, _filter_prefs.filter_data)) {

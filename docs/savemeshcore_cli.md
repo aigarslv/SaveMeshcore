@@ -38,7 +38,7 @@ These settings keep their upstream meaning:
 
 ---
 
-#### Filter flood packets with 1-byte path hashes
+#### Filter packets with 1-byte path hashes
 **Usage:**
 - `filter 1byte`
 - `filter 1byte on`
@@ -46,7 +46,14 @@ These settings keep their upstream meaning:
 
 **Default:** `on`
 
-**Note:** The first boot after updating to this firmware turns this filter on, even if it was saved as `off` before. After that, `filter 1byte off` is saved and stays off across reboots. When `on`, the repeater does not forward flood packets that use 1-byte path hashes and have already traversed at least one hop. Flood packets with 2-byte or 3-byte path hashes, zero-hop packets (no path yet), and direct-routed packets are still forwarded.
+**Note:** When `on`, the repeater does not forward any packet, flood or direct, whose path uses 1-byte hashes and has at least one hop. These are exceptions that are still forwarded:
+
+- Zero-hop packets (no path yet). A packet with no path reports a hash size of 1, so the hop count is checked as well.
+- Packets with 2-byte or 3-byte path hashes.
+- `ANON_REQ` (0x07), the login request, so an operator on a legacy 1-byte client can still log in to a repeater deeper in the mesh. Other admin traffic (CLI text, stats requests, path returns) is not exempt, so a 1-byte client may be able to log in but not complete a remote session.
+- `TRACE` (0x09). Its path holds SNR bytes, not hashes, so it always looks like a 1-byte path.
+
+Before this release the filter covered only flood packets. It now also covers direct-routed packets. Existing devices keep a saved `filter 1byte off`. The first boot of an earlier release forced `on` once, and this release does not do that again. Packets are never modified: the filter only decides whether this repeater forwards a packet.
 
 ---
 
@@ -58,7 +65,7 @@ These settings keep their upstream meaning:
 
 **Default:** `on`
 
-**Note:** When `on`, the repeater does not forward packets with payload type 0x06 (GRP_DATA), 0x0C to 0x0E (unsigned), or 0x0F (RAW_CUSTOM).
+**Note:** When `on`, the repeater does not forward packets with payload type 0x06 (GRP_DATA), 0x0C to 0x0E (unsigned), or 0x0F (RAW_CUSTOM), in flood or direct routing, at any hash size. This is a policy and routing hygiene setting. Measured GRP_DATA airtime is small (about 0.1% of flood airtime in one 24 h measurement of an Austrian network), so do not expect a large airtime saving.
 
 ---
 

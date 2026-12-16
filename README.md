@@ -36,10 +36,10 @@ The full SaveMeshcore command reference is in [docs/savemeshcore_cli.md](./docs/
 | Command | Default | Behavior |
 | --- | --- | --- |
 | `filter` | | Shows the state of all filters in one line, for example `> 1byte on, data on, public off`. |
-| `filter 1byte on` | On | Stops forwarding 1-byte path-hash flood packets that have already traversed at least one hop. Zero-hop floods, direct packets, and floods using 2-byte or 3-byte path hashes are unaffected. |
-| `filter 1byte off` | | Disables the 1-byte flood filter. The setting is saved and survives reboots. Updating the firmware turns the filter on once, so turn it off again after an update if you do not want it. |
-| `filter 1byte` | | Shows whether the 1-byte flood filter is on or off. |
-| `filter data on` | On | Stops forwarding payload types `0x06` (`GRP_DATA`), `0x0C`–`0x0E` (reserved unsigned types), and `0x0F` (`RAW_CUSTOM`). |
+| `filter 1byte on` | On | Stops forwarding flood and direct packets whose path uses 1-byte hashes and has at least one hop. Zero-hop packets, 2-byte or 3-byte hash packets, `ANON_REQ` (repeater login) and `TRACE` are still forwarded. |
+| `filter 1byte off` | | Disables the 1-byte filter. The setting is saved and survives reboots, including firmware updates. |
+| `filter 1byte` | | Shows whether the 1-byte filter is on or off. |
+| `filter data on` | On | Stops forwarding payload types `0x06` (`GRP_DATA`), `0x0C`–`0x0E` (reserved unsigned types), and `0x0F` (`RAW_CUSTOM`), in flood and direct routing. |
 | `filter data off` | | Disables the data payload filter. |
 | `filter data` | | Shows whether the data payload filter is on or off. |
 | `filter public on` | Off | Stops forwarding group messages (`GRP_TXT` and `GRP_DATA`) on the default **Public** channel. |
