@@ -52,8 +52,11 @@ These settings keep their upstream meaning:
 
 - Zero-hop packets (no path yet). A packet with no path reports a hash size of 1, so the hop count is checked as well.
 - Packets with 2-byte or 3-byte path hashes.
-- `ANON_REQ` (0x07), the login request, so an operator on a legacy 1-byte client can still log in to a repeater deeper in the mesh. Other admin traffic (CLI text, stats requests, path returns) is not exempt, so a 1-byte client may be able to log in but not complete a remote session.
-- `TRACE` (0x09). Its path holds SNR bytes, not hashes, so it always looks like a 1-byte path.
+
+No payload type is exempt. Two cases need explanation:
+
+- `ANON_REQ` (0x07), the repeater login. A login addressed to this repeater is delivered to it before forwarding is considered, so logging in to a repeater you reach directly still works. A 1-byte login that has to be forwarded to another repeater is dropped. A legacy 1-byte client can therefore no longer log in to a repeater through a SaveMeshcore repeater, only to one it reaches directly or over 2-byte or 3-byte paths.
+- `TRACE` (0x09). Its path holds appended SNR bytes, not hashes, so the path length bits are always 0 and the packet would look like a 1-byte path from the second hop, even on a 2-byte or 3-byte network. The real hash size is in the payload (flags byte at offset 8, hash size = 1 << (flags & 0x03)). A TRACE is dropped only if it declares 1-byte hashes and already has hops. A TRACE too short to contain the flags byte is forwarded.
 
 Before this release the filter covered only flood packets. It now also covers direct-routed packets. Existing devices keep a saved `filter 1byte off`. The first boot of an earlier release forced `on` once, and this release does not do that again. Packets are never modified: the filter only decides whether this repeater forwards a packet.
 

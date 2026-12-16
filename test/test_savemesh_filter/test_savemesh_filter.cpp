@@ -60,30 +60,68 @@ TEST(SaveMeshFilter, TwoAndThreeByteHashesPass) {
   }
 }
 
-TEST(SaveMeshFilter, OneByteLoginRequestsPass) {
+TEST(SaveMeshFilter, OneByteLoginRequestsAreDropped) {
   for (uint8_t route = 0; route <= ROUTE_TYPE_TRANSPORT_DIRECT; route++) {
     Packet p = packet(route, PAYLOAD_TYPE_ANON_REQ, 1, 3);
-    EXPECT_FALSE(savemesh::shouldDropOneByte(&p, true));
+    EXPECT_TRUE(savemesh::shouldDropOneByte(&p, true));
     EXPECT_FALSE(savemesh::shouldDropData(&p, true));
+    Packet two = packet(route, PAYLOAD_TYPE_ANON_REQ, 2, 3);
+    EXPECT_FALSE(savemesh::shouldDropOneByte(&two, true));
   }
 }
 
-TEST(SaveMeshFilter, OnlyAnonReqAndTraceAreExemptFromOneByte) {
+TEST(SaveMeshFilter, NoPayloadTypeIsExemptFromOneByte) {
   for (uint8_t route = 0; route <= ROUTE_TYPE_TRANSPORT_DIRECT; route++) {
     for (uint8_t type = 0; type <= 0x0F; type++) {
+      if (type == PAYLOAD_TYPE_TRACE) continue;  // decided by payload, see below
       Packet p = packet(route, type, 1, 2);
-      bool exempt = type == PAYLOAD_TYPE_ANON_REQ || type == PAYLOAD_TYPE_TRACE;
-      EXPECT_EQ(savemesh::shouldDropOneByte(&p, true), !exempt) << (int)route << "/" << (int)type;
+      EXPECT_TRUE(savemesh::shouldDropOneByte(&p, true)) << (int)route << "/" << (int)type;
     }
   }
 }
 
-TEST(SaveMeshFilter, DirectTraceWithSnrBytesPasses) {
-  // TRACE appends SNR bytes to path_len and keeps the hash size in the payload,
-  // so on later hops it looks like a 1-byte path with hops > 0.
-  Packet p = packet(ROUTE_TYPE_DIRECT, PAYLOAD_TYPE_TRACE, 1, 2);
+static Packet tracePacket(uint8_t route, uint8_t flags, uint8_t snr_bytes, uint8_t payload_len = 9) {
+  // path_len bits 6-7 are 0 for TRACE: the path holds SNR bytes, so
+  // getPathHashSize() is 1 whatever the real hash size is.
+  Packet p = packet(route, PAYLOAD_TYPE_TRACE, 1, snr_bytes);
+  memset(p.payload, 0xFF, sizeof(p.payload));
+  p.payload[8] = flags;
+  p.payload_len = payload_len;
+  return p;
+}
+
+TEST(SaveMeshFilter, TraceWithOneByteHashesAndHopsIsDropped) {
+  for (uint8_t route = 0; route <= ROUTE_TYPE_TRANSPORT_DIRECT; route++) {
+    // Upper flag bits are ignored, only bits 0-1 give the hash size.
+    for (uint8_t flags : {0x00, 0x04, 0xFC}) {
+      Packet p = tracePacket(route, flags, 2);
+      EXPECT_TRUE(savemesh::shouldDropOneByte(&p, true)) << (int)flags;
+      EXPECT_FALSE(savemesh::shouldDropOneByte(&p, false));
+    }
+  }
+}
+
+TEST(SaveMeshFilter, TraceWithZeroHopsPasses) {
+  Packet p = tracePacket(ROUTE_TYPE_DIRECT, 0x00, 0);
   EXPECT_FALSE(savemesh::shouldDropOneByte(&p, true));
-  EXPECT_FALSE(savemesh::shouldDropData(&p, true));
+}
+
+TEST(SaveMeshFilter, TraceWithTwoOrThreeByteHashesPassesDespitePathLenBits) {
+  for (uint8_t route = 0; route <= ROUTE_TYPE_TRANSPORT_DIRECT; route++) {
+    for (uint8_t flags : {0x01, 0x02, 0x03, 0xFD}) {
+      Packet p = tracePacket(route, flags, 5);
+      ASSERT_EQ(p.getPathHashSize(), 1);
+      EXPECT_FALSE(savemesh::shouldDropOneByte(&p, true)) << (int)flags;
+    }
+  }
+}
+
+TEST(SaveMeshFilter, MalformedShortTraceDoesNotReadFlags) {
+  for (uint8_t len = 0; len < 9; len++) {
+    // payload[8] says 1-byte, but it is beyond payload_len, so it must be ignored.
+    Packet p = tracePacket(ROUTE_TYPE_DIRECT, 0x00, 2, len);
+    EXPECT_FALSE(savemesh::shouldDropOneByte(&p, true)) << (int)len;
+  }
 }
 
 TEST(SaveMeshFilter, GroupDataDroppedInFloodAndDirectAtAnyHashSize) {
