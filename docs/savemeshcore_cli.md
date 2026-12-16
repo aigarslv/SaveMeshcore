@@ -65,7 +65,7 @@ Before this release the filter covered only flood packets. It now also covers di
 
 **Default:** `on`
 
-**Note:** When `on`, the repeater does not forward packets with payload type 0x06 (GRP_DATA), 0x0C to 0x0E (unsigned), or 0x0F (RAW_CUSTOM), in flood or direct routing, at any hash size. This is a policy and routing hygiene setting. Measured GRP_DATA airtime is small (about 0.1% of flood airtime in one 24 h measurement of an Austrian network), so do not expect a large airtime saving.
+**Note:** When `on`, the repeater does not forward packets with payload type 0x06 (GRP_DATA), 0x0C to 0x0E (unsigned), or 0x0F (RAW_CUSTOM), in flood or direct routing, at any hash size. In Latvia the main source of GRP_DATA is the Nelos app, which sends GPS positions and other tracker data (for example real-time pet tracking), so a few trackers can flood the whole mesh. This filter stops repeaters carrying it. The saving depends on the network: one 24 h measurement of an Austrian network found GRP_DATA at only about 0.1% of flood airtime, and the Latvian share has not been measured.
 
 ---
 
