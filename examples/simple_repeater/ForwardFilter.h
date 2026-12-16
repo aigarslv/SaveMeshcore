@@ -9,7 +9,7 @@
 namespace savemesh {
 
 static_assert(PAYLOAD_TYPE_GRP_DATA == 0x06, "Review the data filter for the new GRP_DATA value");
-static_assert(PAYLOAD_TYPE_TRACE == 0x09, "Review the TRACE hash size detection for the new TRACE value");
+static_assert(PAYLOAD_TYPE_TRACE == 0x09, "Review the TRACE exemption for the new TRACE value");
 static_assert(PAYLOAD_TYPE_RAW_CUSTOM == 0x0F, "Review the data filter for the new RAW_CUSTOM value");
 
 // When enabled, drops any packet, flood or direct, whose path uses 1-byte
@@ -20,23 +20,17 @@ static_assert(PAYLOAD_TYPE_RAW_CUSTOM == 0x0F, "Review the data filter for the n
 // direct packet the path is the remaining route, so count > 0 means it still
 // has hops to travel in 1-byte hashes.
 //
-// TRACE is detected differently. Its path holds appended SNR bytes, not
-// hashes, so path_len bits 6-7 are always 0 and getPathHashSize() reports 1
-// from the second hop even on a 2-byte or 3-byte network. The real hash size
-// is in the payload: payload[8] is flags and hash size = 1 << (flags & 0x03).
-// A TRACE is dropped only if it declares 1-byte hashes and already has hops.
-// A TRACE too short to hold the flags byte is not provably 1-byte and passes.
+// TRACE is never dropped. A direct TRACE appends SNR bytes to its path
+// (src/Mesh.cpp:42-64), so its path-length bits do not describe hash size,
+// and dropping traces would break traceroutes. No other type is exempt.
 //
 // A login (ANON_REQ) addressed to this repeater is delivered before
 // forwarding is considered, so it is unaffected. Only forwarding a 1-byte
 // login toward another repeater is dropped.
 inline bool shouldDropOneByte(const mesh::Packet* packet, bool enabled) {
   if (!enabled) return false;
+  if (packet->getPayloadType() == PAYLOAD_TYPE_TRACE) return false;
   if (packet->getPathHashCount() == 0) return false;
-  if (packet->getPayloadType() == PAYLOAD_TYPE_TRACE) {
-    if (packet->payload_len < 9) return false;
-    return (packet->payload[8] & 0x03) == 0;
-  }
   return packet->getPathHashSize() == 1;
 }
 
