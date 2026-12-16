@@ -46,7 +46,7 @@ These settings keep their upstream meaning:
 
 **Default:** `on`
 
-**Why:** A 1-byte hash is the first byte of a repeater's public key, so about 1 repeater in 256 shares any given value. With 200 repeaters in range, a given hash is shared by 0.8 other repeaters on average; with 2-byte hashes that falls to 0.003. A 1-byte path entry therefore cannot identify which repeater a packet went through, and an advert's 1-byte path matches several repeaters. With 2-byte or 3-byte hashes a repeater in a path can be pinpointed. That is what path-based decisions need, such as blocking one upstream repeater or tracing a route. Airtime is a secondary reason: 1-byte packets are slightly shorter, not longer.
+**Why:** A 1-byte hash is the first byte of a repeater's public key, so about 1 repeater in 256 shares any given value. With 200 repeaters in range, a given hash is shared by 0.8 other repeaters on average; with 2-byte hashes that falls to 0.003. A 1-byte path entry therefore cannot identify which repeater a packet went through, and an advert's 1-byte path matches several repeaters. With 2-byte or 3-byte hashes a repeater in a path can be pinpointed. That is what path-based decisions need, such as blocking one upstream repeater or tracing a route. Dropping 1-byte traffic is meant to improve overall mesh health and trackability: with unambiguous paths, a flooding or misbehaving node can be traced to the repeaters it travels through. The effect grows as more repeaters drop 1-byte traffic. Airtime is a secondary reason: 1-byte packets are slightly shorter, not longer.
 
 **Note:** When `on`, the repeater does not forward any packet, flood or direct, whose path uses 1-byte hashes and has at least one hop. These are exceptions that are still forwarded:
 
