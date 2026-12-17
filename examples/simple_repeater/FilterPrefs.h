@@ -15,7 +15,12 @@
 // Bump when a firmware update must force a filter default once. Devices whose
 // saved f_ver is lower get filter_1byte=1 on the next boot; later boots keep
 // whatever the operator chose.
-#define FILTER_PREFS_VERSION  2
+//
+// Version 3 adds a one-time node-pref step: flood.max.advert is capped at
+// FLOOD_MAX_ADVERT_DEFAULT (lower-only). It needs the node prefs, so begin()
+// only migrates up to version 2 and MyMesh finishes the step to version 3.
+#define FILTER_PREFS_VERSION  3
+#define FLOOD_MAX_ADVERT_DEFAULT  3
 
 class FilterPrefs : public ConfigSerializer {
 public:
@@ -28,6 +33,20 @@ public:
   // earlier SaveMeshcore build kept in /prefs.json, then writes the new file.
   void begin(FILESYSTEM* fs);
   bool save(FILESYSTEM* fs);
+
+  // True until the one-time flood.max.advert step has been recorded (f_ver 3).
+  bool floodMaxAdvertPending() const { return version < FILTER_PREFS_VERSION; }
+
+  // Lower-only: values above the default become the default, 0..default are kept.
+  static uint8_t migrateFloodMaxAdvert(uint8_t current) {
+    return current > FLOOD_MAX_ADVERT_DEFAULT ? FLOOD_MAX_ADVERT_DEFAULT : current;
+  }
+
+  // Records the step as done. Call only after the node prefs were saved.
+  bool finishFloodMaxAdvert(FILESYSTEM* fs) {
+    version = FILTER_PREFS_VERSION;
+    return save(fs);
+  }
 
 protected:
   void structure() override {
