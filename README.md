@@ -46,6 +46,12 @@ The full SaveMeshcore command reference is in [docs/savemeshcore_cli.md](./docs/
 | `filter public off` | | Disables the Public channel filter. |
 | `filter public` | | Shows whether the Public channel filter is on or off. |
 
+### One-time default: `flood.max.advert`
+
+This is a default, not an enforced setting. On a fresh install and on the first boot after updating, `flood.max.advert` is set to `3` once. The step is lower-only: a stored value above `3` (including the upstream default `8`) becomes `3`, while `0`, `1` and `2` are kept. Afterwards you can change it with `set flood.max.advert <0-64>` over serial or remote admin, and the value persists.
+
+`N` means an advert is relayed by at most `N` repeaters. `0` stops relaying adverts entirely (it is not unlimited). Each repeater applies its own cap, so stock repeaters nearby still relay adverts further. Latvian packet data over 91 days (user-provided) showed a 3-hop cap keeps about 74% of repeaters visible to observers while cutting advert airtime by about 63%.
+
 ### CLI examples
 
 Enable all filters:

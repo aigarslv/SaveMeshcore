@@ -26,6 +26,23 @@ These settings keep their upstream meaning:
 - `multi.acks 1` sends one extra multi-ACK in addition to the normal ACK.
 - `loop.detect` thresholds are described in the upstream reference.
 
+## One-time defaults
+
+These values are set once and can be changed afterwards. They are not enforced at boot.
+
+#### Limit how far adverts are relayed
+**Usage:**
+- `get flood.max.advert`
+- `set flood.max.advert <0-64>`
+
+**Default:** `3`, applied once on a fresh install and on the first boot after updating to this firmware.
+
+**Note:** The one-time step is lower-only. A stored value above `3` (including the upstream default `8`) becomes `3`. A stored `0`, `1` or `2` is kept, because a stricter value reduces mesh load. After that, `set flood.max.advert` is saved and survives reboots and later updates of the same version. `N` means an advert is relayed by at most `N` repeaters. `0` stops relaying adverts entirely (it is not unlimited). Each repeater applies its own cap, so stock repeaters nearby still relay adverts further.
+
+**Rationale:** Latvian packet data collected over 91 days (user-provided) showed that a 3-hop cap keeps about 74% of repeaters visible to observers while cutting advert airtime by about 63%.
+
+---
+
 ## Packet filters
 
 #### View all repeater filters

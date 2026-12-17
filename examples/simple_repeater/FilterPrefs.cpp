@@ -49,9 +49,9 @@ void FilterPrefs::sanitise() {
 void FilterPrefs::begin(FILESYSTEM* fs) {
   if (loadFile(fs, FILTER_PREFS_FILE, *this)) {
     sanitise();
-    if (version < FILTER_PREFS_VERSION) {
+    if (version < 2) {
       filter_1byte = 1;
-      version = FILTER_PREFS_VERSION;
+      version = 2;
       save(fs);
     }
     return;
@@ -63,7 +63,7 @@ void FilterPrefs::begin(FILESYSTEM* fs) {
   loadFile(fs, "/prefs.json", legacy);
   sanitise();
   filter_1byte = 1;   // forced on once after an update; 'filter 1byte off' persists from now on
-  version = FILTER_PREFS_VERSION;
+  version = 2;   // MyMesh completes the version 3 step after the node prefs are saved
   save(fs);
 }
 

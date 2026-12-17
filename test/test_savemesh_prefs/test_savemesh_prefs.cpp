@@ -147,6 +147,102 @@ TEST(FilterPrefs, ReportsFailedSave) {
   EXPECT_FALSE(p.save(&fs));
 }
 
+// Mirrors the MyMesh boot sequence: FilterPrefs::begin, then the node-prefs step.
+static uint8_t bootAdvert(MockFS& fs, FilterPrefs& p, uint8_t& flood_max_advert, bool* saved = nullptr) {
+  p.begin(&fs);
+  if (p.floodMaxAdvertPending()) {
+    flood_max_advert = FilterPrefs::migrateFloodMaxAdvert(flood_max_advert);
+    if (saved) *saved = true;   // node prefs save
+    p.finishFloodMaxAdvert(&fs);
+  }
+  return flood_max_advert;
+}
+
+TEST(FloodMaxAdvert, PureFunctionIsLowerOnly) {
+  EXPECT_EQ(FilterPrefs::migrateFloodMaxAdvert(64), 3);
+  EXPECT_EQ(FilterPrefs::migrateFloodMaxAdvert(8), 3);
+  EXPECT_EQ(FilterPrefs::migrateFloodMaxAdvert(4), 3);
+  EXPECT_EQ(FilterPrefs::migrateFloodMaxAdvert(3), 3);
+  EXPECT_EQ(FilterPrefs::migrateFloodMaxAdvert(2), 2);
+  EXPECT_EQ(FilterPrefs::migrateFloodMaxAdvert(0), 0);
+}
+
+TEST(FloodMaxAdvert, FreshInstallGetsThree) {
+  MockFS fs;
+  FilterPrefs p;
+  uint8_t v = 8;
+  EXPECT_EQ(bootAdvert(fs, p, v), 3);
+  EXPECT_EQ(sidecar(fs), "{f_1byte:1,f_data:1,f_public:0,f_ver:3}");
+}
+
+TEST(FloodMaxAdvert, ExistingV2With8BecomesThree) {
+  MockFS fs;
+  fs.files[FILTER_PREFS_FILE] = "{f_1byte:0,f_data:1,f_public:0,f_ver:2}";
+  FilterPrefs p;
+  uint8_t v = 8;
+  EXPECT_EQ(bootAdvert(fs, p, v), 3);
+  EXPECT_EQ(p.version, 3);
+  EXPECT_EQ(p.filter_1byte, 0);   // v2 step does not run again
+  EXPECT_EQ(sidecar(fs), "{f_1byte:0,f_data:1,f_public:0,f_ver:3}");
+}
+
+TEST(FloodMaxAdvert, StricterValuesAreKept) {
+  for (uint8_t start : {0, 1, 2}) {
+    MockFS fs;
+    fs.files[FILTER_PREFS_FILE] = "{f_1byte:1,f_data:1,f_public:0,f_ver:2}";
+    FilterPrefs p;
+    uint8_t v = start;
+    EXPECT_EQ(bootAdvert(fs, p, v), start);
+    EXPECT_EQ(p.version, 3);
+  }
+}
+
+TEST(FloodMaxAdvert, OperatorChoiceSurvivesLaterBoots) {
+  MockFS fs;
+  fs.files[FILTER_PREFS_FILE] = "{f_1byte:1,f_data:1,f_public:0,f_ver:2}";
+  FilterPrefs p;
+  uint8_t v = 8;
+  ASSERT_EQ(bootAdvert(fs, p, v), 3);
+  v = 8;   // operator runs: set flood.max.advert 8
+  for (int boot = 0; boot < 3; boot++) {
+    FilterPrefs q;
+    EXPECT_EQ(bootAdvert(fs, q, v), 8);
+  }
+}
+
+TEST(FloodMaxAdvert, AlreadyV3IsUntouched) {
+  MockFS fs;
+  fs.files[FILTER_PREFS_FILE] = "{f_1byte:1,f_data:1,f_public:0,f_ver:3}";
+  FilterPrefs p;
+  uint8_t v = 40;
+  bool saved = false;
+  EXPECT_EQ(bootAdvert(fs, p, v, &saved), 40);
+  EXPECT_FALSE(saved);
+}
+
+TEST(FloodMaxAdvert, OlderVersionsGetBothSteps) {
+  for (const char* file : {"{f_1byte:0,f_data:1,f_public:0}", "{f_1byte:0,f_data:1,f_public:0,f_ver:1}"}) {
+    MockFS fs;
+    fs.files[FILTER_PREFS_FILE] = file;
+    FilterPrefs p;
+    uint8_t v = 8;
+    EXPECT_EQ(bootAdvert(fs, p, v), 3);
+    EXPECT_EQ(p.filter_1byte, 1);
+    EXPECT_EQ(p.version, 3);
+  }
+}
+
+TEST(FloodMaxAdvert, FailedNodePrefsSaveRetriesNextBoot) {
+  MockFS fs;
+  fs.files[FILTER_PREFS_FILE] = "{f_1byte:1,f_data:1,f_public:0,f_ver:2}";
+  FilterPrefs p;
+  p.begin(&fs);
+  ASSERT_TRUE(p.floodMaxAdvertPending());   // node save failed: finishFloodMaxAdvert not called
+  FilterPrefs q;
+  q.begin(&fs);
+  EXPECT_TRUE(q.floodMaxAdvertPending());
+}
+
 int main(int argc, char** argv) {
   ::testing::InitGoogleTest(&argc, argv);
   return RUN_ALL_TESTS();

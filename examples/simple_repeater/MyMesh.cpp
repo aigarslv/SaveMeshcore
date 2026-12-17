@@ -1101,6 +1101,11 @@ void MyMesh::begin(FILESYSTEM *fs) {
   _cli.loadPrefs(_fs);
   repairRepeaterPrefs();
   _filter_prefs.begin(_fs);
+  if (_filter_prefs.floodMaxAdvertPending()) {   // one-time default, the operator can change it later
+    _prefs.flood_max_advert = FilterPrefs::migrateFloodMaxAdvert(_prefs.flood_max_advert);
+    // Record the step only after the node prefs are saved, so a failed save retries next boot.
+    if (_cli.savePrefs(_fs)) _filter_prefs.finishFloodMaxAdvert(_fs);
+  }
   acl.load(_fs, self_id);
   // TODO: key_store.begin();
   region_map.load(_fs);
