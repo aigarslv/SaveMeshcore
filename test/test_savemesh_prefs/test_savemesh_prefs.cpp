@@ -15,7 +15,7 @@ TEST(FilterPrefs, FreshDeviceGetsDefaultsAndWritesFile) {
   EXPECT_EQ(p.filter_1byte, 1);
   EXPECT_EQ(p.filter_data, 1);
   EXPECT_EQ(p.filter_public, 0);
-  EXPECT_EQ(sidecar(fs), "{f_1byte:1,f_data:1,f_public:0,f_ver:2,f_adv:40}");
+  EXPECT_EQ(sidecar(fs), "{f_1byte:1,f_data:1,f_public:0,f_ver:2,f_adv:40,fl_on:1,fl_auto:1,fl_rb:3,fl_rs:60,fl_ab:4,fl_as:150}");
 }
 
 TEST(FilterPrefs, StockPrefsWithoutFilterKeysKeepDefaults) {
@@ -62,7 +62,7 @@ TEST(FilterPrefs, SaveAndReloadRoundTrip) {
   p.filter_data = 0;
   p.filter_public = 1;
   ASSERT_TRUE(p.save(&fs));
-  EXPECT_EQ(sidecar(fs), "{f_1byte:0,f_data:0,f_public:1,f_ver:2,f_adv:40}");
+  EXPECT_EQ(sidecar(fs), "{f_1byte:0,f_data:0,f_public:1,f_ver:2,f_adv:40,fl_on:1,fl_auto:1,fl_rb:3,fl_rs:60,fl_ab:4,fl_as:150}");
 
   FilterPrefs q;
   q.begin(&fs);
@@ -79,7 +79,7 @@ TEST(FilterPrefs, OldSidecarWithoutVersionForcesOneByteOnOnce) {
   EXPECT_EQ(p.filter_1byte, 1);
   EXPECT_EQ(p.filter_data, 0);
   EXPECT_EQ(p.filter_public, 1);
-  EXPECT_EQ(sidecar(fs), "{f_1byte:1,f_data:0,f_public:1,f_ver:2,f_adv:40}");
+  EXPECT_EQ(sidecar(fs), "{f_1byte:1,f_data:0,f_public:1,f_ver:2,f_adv:40,fl_on:1,fl_auto:1,fl_rb:3,fl_rs:60,fl_ab:4,fl_as:150}");
 }
 
 TEST(FilterPrefs, OneByteOffSurvivesRebootAfterMigration) {
@@ -172,7 +172,7 @@ TEST(FloodMaxAdvert, FreshInstallGetsThree) {
   FilterPrefs p;
   uint8_t v = 8;
   EXPECT_EQ(bootAdvert(fs, p, v), 3);
-  EXPECT_EQ(sidecar(fs), "{f_1byte:1,f_data:1,f_public:0,f_ver:3,f_adv:40}");
+  EXPECT_EQ(sidecar(fs), "{f_1byte:1,f_data:1,f_public:0,f_ver:3,f_adv:40,fl_on:1,fl_auto:1,fl_rb:3,fl_rs:60,fl_ab:4,fl_as:150}");
 }
 
 TEST(FloodMaxAdvert, ExistingV2With8BecomesThree) {
@@ -183,7 +183,7 @@ TEST(FloodMaxAdvert, ExistingV2With8BecomesThree) {
   EXPECT_EQ(bootAdvert(fs, p, v), 3);
   EXPECT_EQ(p.version, 3);
   EXPECT_EQ(p.filter_1byte, 0);   // v2 step does not run again
-  EXPECT_EQ(sidecar(fs), "{f_1byte:0,f_data:1,f_public:0,f_ver:3,f_adv:40}");
+  EXPECT_EQ(sidecar(fs), "{f_1byte:0,f_data:1,f_public:0,f_ver:3,f_adv:40,fl_on:1,fl_auto:1,fl_rb:3,fl_rs:60,fl_ab:4,fl_as:150}");
 }
 
 TEST(FloodMaxAdvert, StricterValuesAreKept) {
@@ -294,4 +294,136 @@ TEST(AdvertBloom, RolloverAndLiveSetting) {
   EXPECT_FALSE(f.admit(a, local, 24, start + 23*H));
   EXPECT_FALSE(f.admit(a, local, 40, start + 25*H));
   EXPECT_TRUE(f.admit(a, local, 24, start + 25*H));
+}
+
+namespace {
+struct Request {
+  bool flood = true;
+  uint8_t type = 0, payload_len = 33, payload[33] = {0x42, 0xA7};
+  bool isRouteFlood() const { return flood; }
+  uint8_t getPayloadType() const { return type; }
+};
+using savemesh::FlowSettings;
+using savemesh::RequestFlow;
+}
+
+TEST(RequestFlow, RateAndRollover) {
+  RequestFlow f;
+  FlowSettings c;
+  Request p;
+  uint32_t t = UINT32_MAX - 10000;
+  for (int i=0; i<3; ++i) EXPECT_TRUE(f.allow(&p,c,t));
+  EXPECT_FALSE(f.allow(&p,c,t+1));
+  EXPECT_FALSE(f.allow(&p,c,t+59999));
+  EXPECT_TRUE(f.allow(&p,c,t+60000));
+  p.type = 7;
+  for (int i=0; i<4; ++i) EXPECT_TRUE(f.allow(&p,c,t+60000));
+  EXPECT_FALSE(f.allow(&p,c,t+209999));
+  EXPECT_TRUE(f.allow(&p,c,t+210000));
+}
+
+TEST(RequestFlow, BypassAndIdentity) {
+  RequestFlow f;
+  FlowSettings c;
+  c.reqBurst = c.anonBurst = 1;
+  Request p;
+  EXPECT_TRUE(f.allow(&p,c,0));
+  EXPECT_FALSE(f.allow(&p,c,0));
+  p.flood = false;
+  EXPECT_TRUE(f.allow(&p,c,0));
+  p.flood = true;
+  p.payload[0]++;
+  EXPECT_TRUE(f.allow(&p,c,0));
+  p.payload[1]++;
+  EXPECT_TRUE(f.allow(&p,c,0));
+  for (unsigned type=1; type<16; type++) {
+    if (type==7) continue;
+    p.type=type;
+    for (int i=0;i<8;i++) EXPECT_TRUE(f.allow(&p,c,0));
+  }
+  p.type=7;
+  EXPECT_TRUE(f.allow(&p,c,0));
+  p.payload[7]++;
+  EXPECT_FALSE(f.allow(&p,c,0));
+  p.payload[6]++;
+  EXPECT_TRUE(f.allow(&p,c,0));
+  p.flood=false;
+  EXPECT_TRUE(f.allow(&p,c,0));
+  p.flood=true;
+  p.payload_len=6;
+  EXPECT_FALSE(f.allow(&p,c,900000));
+  c.anonBurst=0;
+  EXPECT_TRUE(f.allow(&p,c,900000));
+}
+
+TEST(RequestFlow, RegularPollingAndManualMode) {
+  for (bool autoMode : {false,true}) for (int type : {0,7}) {
+    RequestFlow f;
+    FlowSettings c;
+    c.automatic=autoMode;
+    Request p;
+    p.type=type;
+    unsigned allowed=0;
+    for(unsigned i=0;i<100;i++) {
+      bool ok=f.allow(&p,c,i*(type ? 150000U : 60000U));
+      if(i>=80 && ok) allowed++;
+    }
+    EXPECT_EQ(allowed,autoMode ? 10u : 20u);
+  }
+}
+
+TEST(RequestFlow, Configuration) {
+  MockFS fs;
+  FilterPrefs prefs;
+  fs.files[FILTER_PREFS_FILE]="{f_ver:3,f_public:1,f_adv:72}";
+  prefs.begin(&fs);
+  EXPECT_EQ(prefs.flow.reqBurst,3);
+  EXPECT_EQ(prefs.flow.anonSeconds,150);
+  RequestFlow f;
+  char out[96];
+  auto cmd=[&](const char* text) { return prefs.flowCommand(&fs,f,text,out); };
+  EXPECT_FALSE(cmd("filter public off"));
+  EXPECT_FALSE(cmd("filter autoflowx"));
+  EXPECT_TRUE(cmd("filter flow"));
+  EXPECT_STREQ(out,"> flow on, autoflow on, req 3/60, anon 4/150");
+  for(auto s : {"filter flow req 256 60","filter flow anon 1 0","filter flow req -1 60",
+                "filter flow req 1 3601","filter flow req 3 2x","filter autoflow 1"}) {
+    ASSERT_TRUE(cmd(s));
+    EXPECT_EQ(strncmp(out,"Error",5),0);
+  }
+  ASSERT_TRUE(cmd("filter autoflow off"));
+  ASSERT_TRUE(cmd("filter flow req 255 3600"));
+  ASSERT_TRUE(cmd("filter flow anon 0 1"));
+  ASSERT_TRUE(cmd("filter flow off"));
+  FilterPrefs q;
+  q.begin(&fs);
+  EXPECT_EQ(q.filter_public,1);
+  EXPECT_EQ(q.advert_hours,72);
+  EXPECT_EQ(q.flow.enabled,0);
+  EXPECT_EQ(q.flow.automatic,0);
+  EXPECT_EQ(q.flow.reqSeconds,3600);
+  EXPECT_EQ(q.flow.reqBurst,255);
+  EXPECT_EQ(q.flow.anonBurst,0);
+  EXPECT_TRUE(cmd("filter autoflow on"));
+  EXPECT_EQ(prefs.flow.enabled,0);
+  fs.fail_writes=true;
+  EXPECT_TRUE(cmd("filter flow on"));
+  EXPECT_EQ(prefs.flow.enabled,0);
+  EXPECT_EQ(strncmp(out,"Error",5),0);
+}
+
+TEST(RequestFlow, Capacity) {
+  RequestFlow f;
+  FlowSettings c;
+  c.reqBurst=1;
+  Request p;
+  EXPECT_EQ(sizeof(f),24u*RequestFlow::Slots);
+  for(unsigned i=0;i<=RequestFlow::Slots;i++) {
+    p.payload[0]=i;
+    EXPECT_TRUE(f.allow(&p,c,i));
+  }
+  p.payload[0]=1;
+  EXPECT_FALSE(f.allow(&p,c,500));
+  p.payload[0]=0;
+  EXPECT_TRUE(f.allow(&p,c,501));
 }

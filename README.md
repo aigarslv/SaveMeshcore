@@ -46,6 +46,14 @@ The full SaveMeshcore command reference is in [docs/savemeshcore_cli.md](./docs/
 | `filter public off` | | Disables the Public channel filter. |
 | `filter public` | | Shows whether the Public channel filter is on or off. |
 | `filter advert <24-254>` | 40 | Minimum hours between forwards of flood adverts from the same public key. Applies to forwarding incoming flood adverts only; the hop cap still applies. A reboot clears the history. `filter advert` shows the value. The bare `filter` status line does not include it. |
+| `filter flow` | | Shows the flood request limiter setting. |
+| `filter flow on` | On | Limits forwarded flood `REQ` and `ANON_REQ` packets per flow. Direct traffic, replies, Public channel and group traffic are unchanged. |
+| `filter flow off` | | Disables the limiter, including autoflow. |
+| `filter autoflow` | | Shows the automatic polling detection setting. |
+| `filter autoflow on` | On | While flow control is on, detects regular polling and halves its rate (one per 120 s for `REQ`, one per 300 s for `ANON_REQ`). |
+| `filter autoflow off` | | Keeps the fixed rate limits only. |
+| `filter flow req <burst> <secs>` | 3 / 60 | `REQ` burst, then one per refill interval. Burst 0-255 (0 disables the class), refill 1-3600 s. Omit the numbers to show the value. |
+| `filter flow anon <burst> <secs>` | 4 / 150 | The same for `ANON_REQ`. |
 
 **1-byte filter and login:** A 1-byte client can log in to this repeater only if its login arrives as a zero-hop direct packet, meaning the client already has a known direct path to it. A client with no known path sends the login as a flood (`src/helpers/BaseChatMesh.cpp:642-645`). That flood is now dropped on receipt, before authentication, so a first login from a default-configured (1-byte) client fails even as a neighbour and gets no reply. 2-byte and 3-byte clients are unaffected. The same drop stops the repeater updating its own neighbour and contact view from 1-byte flood adverts. The packet is dropped before local processing because the repeater answers a flood request with a flood reply using the request's hash size, and its own originated floods do not pass through the forwarding check; dropping on receive avoids that reply airtime. Direct packets that reach this repeater have hop count 0 and pass. To roll back, use the local serial console: `filter 1byte off` and, if needed, `filter data off`.
 
@@ -251,6 +259,10 @@ There are a number of fairly major features in the pipeline, with no particular 
 - [ ] Core: dynamic CR (Coding Rate) for weak vs strong hops
 - [ ] Core: new framework for hosting multiple virtual nodes on one physical device
 - [ ] V2 protocol spec: discussion and consensus around V2 packet protocol, including path hashes, new encryption specs, etc
+
+## Credits
+
+The flood request flow limiter (`filter flow`, `filter autoflow`) is adapted from [PQ-mesh](https://github.com/perquna/pq-mesh) by PQ (perquna) ([pq3.1, `examples/simple_repeater/FlowLimiter.h`](https://github.com/perquna/pq-mesh/blob/pqmesh-pq3.1/examples/simple_repeater/FlowLimiter.h)), MIT licence. Credit for the original design and implementation goes to PQ.
 
 ## 📞 Get Support
 

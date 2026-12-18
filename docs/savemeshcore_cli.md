@@ -121,3 +121,24 @@ queued transmission later fails. Repeats do not extend the interval. Hourly
 aging adds up to one hour. Bloom collisions can occasionally suppress a new
 origin or delay a repeat further. Changes take effect against existing
 history. The setting persists across reboots, but history restarts empty.
+
+### Flood request flow control
+
+Original flow limiter author **PQ (perquna)**, [PQ-mesh pq3.1, FlowLimiter.h](https://github.com/perquna/pq-mesh/blob/pqmesh-pq3.1/examples/simple_repeater/FlowLimiter.h), MIT. SaveMeshcore adapts the GCRA timing and flow identification to forwarded flood requests only.
+
+| Command | Effect |
+|---|---|
+| `filter flow` | Read configuration |
+| `filter flow on` or `filter flow off` | Enable or disable the limiter. Default on. |
+| `filter autoflow` | Read the saved automatic detection setting |
+| `filter autoflow on` or `filter autoflow off` | Detect regular polling while flow control is enabled. Default on. |
+| `filter flow req 3 60` | REQ default burst of 3, then one per 60 seconds |
+| `filter flow anon 4 150` | ANON_REQ default burst of 4, then one per 150 seconds |
+
+Omit both numbers to query a class. Accepts burst 0–255 (0 disables the class) and refill 1–3600 seconds. A successful configuration change clears the in-memory flow table. Disabling flow preserves the autoflow preference. Reboot preserves settings only. Failed saves restore the previous in-memory values.
+
+Autoflow requires six or more intervals and smoothed absolute timing deviation below 15% of the smoothed mean. Each new interval has 25% weight after initialisation. It doubles the scheduling step, keeping the base burst tolerance. Sustained regular REQ and ANON_REQ rates become one per 120 and 300 seconds respectively. Irregular traffic can return to normal automatically. Legitimate automated monitoring is subject to the same rule.
+
+This checks eligible scoped and unscoped flood relays only. Direct traffic, locally generated replies, Public channel settings, conversation, group traffic and existing advert controls are unchanged. No ACL boost or reporting. REQ uses the one-byte destination and source fields, so collisions can share a budget. ANON_REQ uses the destination byte and six bytes of the claimed sender key. These identifiers do not authenticate a sender.
+
+The table contains 32 entries on STM32 and 128 elsewhere. Each entry uses 24 bytes. New flows evict the least recently seen entry when full, so a busy repeater can forget an earlier rate limit.

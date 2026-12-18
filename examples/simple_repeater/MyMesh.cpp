@@ -607,7 +607,9 @@ bool MyMesh::allowPacketForward(const mesh::Packet *packet) {
     return _advert_bloom.admit(packet->payload, self_id.pub_key,
                                _filter_prefs.advert_hours, millis());
   }
-  return true;
+  static_assert(PAYLOAD_TYPE_REQ == 0 && PAYLOAD_TYPE_ANON_REQ == 7,
+                "Review request flow identifiers");
+  return _request_flow.allow(packet, _filter_prefs.flow, millis());
 }
 
 const char *MyMesh::getLogDateTime() {
@@ -1496,6 +1498,8 @@ void MyMesh::handleCommand(uint32_t sender_timestamp, char *command, char *reply
   }
 
   if (handleProtectedPrefsCommand(sender_timestamp, command, reply)) return;
+
+  if (_filter_prefs.flowCommand(_fs, _request_flow, command, reply)) return;
 
   // handle ACL related commands
   if (memcmp(command, "setperm ", 8) == 0) {   // format:  setperm {pubkey-hex} {permissions-int8}

@@ -8,6 +8,7 @@
 
 #include <Arduino.h>
 #include "AdvertBloom.h"
+#include "RequestFlow.h"
 #include <helpers/IdentityStore.h>   // FILESYSTEM
 #include <helpers/ConfigSerializer.h>
 
@@ -29,6 +30,8 @@ public:
   uint8_t filter_data = 1;    // drop payload types 0x06, 0x0C-0x0E, 0x0F
   uint8_t filter_public = 0;  // drop group messages on the default Public channel
   uint8_t advert_hours = savemesh::AdvertBloom::DefaultHours;
+  savemesh::FlowSettings flow;
+  bool flowCommand(FILESYSTEM* fs, savemesh::RequestFlow& table, const char* command, char* reply);
   uint8_t version = 0;        // saved as f_ver, not visible in the CLI; missing = 0
 
   // Loads FILTER_PREFS_FILE. If it does not exist yet, imports the values an
@@ -57,6 +60,12 @@ protected:
     def("f_public", filter_public);
     def("f_ver", version);
     def("f_adv", advert_hours);
+    def("fl_on", flow.enabled);
+    def("fl_auto", flow.automatic);
+    def("fl_rb", flow.reqBurst);
+    def("fl_rs", flow.reqSeconds);
+    def("fl_ab", flow.anonBurst);
+    def("fl_as", flow.anonSeconds);
   }
 
 private:

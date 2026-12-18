@@ -1,3 +1,4 @@
+#include <stdio.h>
 #include "FilterPrefs.h"
 
 namespace {
@@ -41,6 +42,10 @@ bool FilterPrefs::loadFile(FILESYSTEM* fs, const char* filename, ConfigSerialize
 }
 
 void FilterPrefs::sanitise() {
+  flow.enabled = !!flow.enabled;
+  flow.automatic = !!flow.automatic;
+  if (!flow.reqSeconds || flow.reqSeconds > 3600) flow.reqSeconds = 60;
+  if (!flow.anonSeconds || flow.anonSeconds > 3600) flow.anonSeconds = 150;
   if (advert_hours < 24 || advert_hours > 254)
     advert_hours = savemesh::AdvertBloom::DefaultHours;
   filter_1byte = filter_1byte ? 1 : 0;
@@ -82,4 +87,53 @@ bool FilterPrefs::save(FILESYSTEM* fs) {
   bool ok = saveSerial(file);
   file.close();
   return ok;
+}
+
+
+bool FilterPrefs::flowCommand(FILESYSTEM* fs, savemesh::RequestFlow& table,
+                              const char* command, char* reply) {
+  const char* arg;
+  using savemesh::matchCommand;
+  const bool automatic = matchCommand(command, "filter autoflow", &arg);
+  if (!automatic && !matchCommand(command, "filter flow", &arg)) return false;
+
+  if (!*arg) {
+    if (automatic) sprintf(reply, "> autoflow %s", flow.automatic ? "on" : "off");
+    else sprintf(reply, "> flow %s, autoflow %s, req %u/%u, anon %u/%u",
+                 flow.enabled ? "on" : "off", flow.automatic ? "on" : "off",
+                 (unsigned)flow.reqBurst, (unsigned)flow.reqSeconds,
+                 (unsigned)flow.anonBurst, (unsigned)flow.anonSeconds);
+    return true;
+  }
+  const savemesh::FlowSettings saved = flow;
+  const char* params;
+  const bool anon = !automatic && matchCommand(arg, "anon", &params);
+  if (anon || (!automatic && matchCommand(arg, "req", &params))) {
+    if (!*params) {
+      sprintf(reply, "> %s %u %u", anon ? "anon" : "req",
+              (unsigned)(anon ? flow.anonBurst : flow.reqBurst),
+              (unsigned)(anon ? flow.anonSeconds : flow.reqSeconds));
+      return true;
+    }
+    if (!flow.setRate(anon, params)) {
+      strcpy(reply, "Error - burst 0-255 and seconds 1-3600");
+      return true;
+    }
+  } else if (!savemesh::parseOnOff(arg, automatic ? &flow.automatic : &flow.enabled)) {
+    strcpy(reply, "Error - use on or off");
+    return true;
+  }
+
+  if (saved.enabled != flow.enabled || saved.automatic != flow.automatic ||
+      saved.reqBurst != flow.reqBurst || saved.reqSeconds != flow.reqSeconds ||
+      saved.anonBurst != flow.anonBurst || saved.anonSeconds != flow.anonSeconds) {
+    if (!save(fs)) {
+      flow = saved;
+      strcpy(reply, "Error - could not save filter settings");
+      return true;
+    }
+    table.clear();
+  }
+  strcpy(reply, "OK");
+  return true;
 }
