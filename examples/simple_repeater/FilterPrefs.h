@@ -36,6 +36,8 @@ public:
   uint8_t filter_public = 0;  // drop group messages on the default Public channel
   uint8_t advert_hours = savemesh::AdvertBloom::DefaultHours;
   savemesh::FlowSettings flow;
+  // "10/60m" or "off"; out needs 16 bytes.
+  void formatSweep(char* out, size_t size) const;
   bool flowCommand(FILESYSTEM* fs, savemesh::RequestFlow& table, const char* command, char* reply);
   uint8_t version = 0;        // saved as f_ver, not visible in the CLI; missing = 0
 
@@ -79,6 +81,8 @@ protected:
     def("fl_rs", flow.reqSeconds);
     def("fl_ab", flow.anonBurst);
     def("fl_as", flow.anonSeconds);
+    def("fl_st", flow.sweepTargets);
+    def("fl_sm", flow.sweepMinutes);
   }
 
 private:

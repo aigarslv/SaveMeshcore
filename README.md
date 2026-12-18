@@ -35,7 +35,7 @@ The full SaveMeshcore command reference is in [docs/savemeshcore_cli.md](./docs/
 
 | Command | Default | Behavior |
 | --- | --- | --- |
-| `filter` | | Shows the state of all filters in one line, for example `> 1byte on, data on, public off, advert 40h, flow on, autoflow on`. |
+| `filter` | | Shows the state of all filters in one line, for example `> 1byte on, data on, public off, advert 40h, flow on, autoflow on, sweep 10/60m`. |
 | `filter 1byte on` | On | Stops forwarding flood packets that use 1-byte hashes, including at zero hops, and direct packets that use 1-byte hashes and have at least one hop. Floods from default-configured 1-byte clients are therefore not relayed at all, so set the client to 2-byte or 3-byte path hashes. `TRACE` is never dropped, so traceroutes keep working. No other payload type is exempt. One-byte floods are also dropped on receipt, before local processing, so a one-byte client can log in only when it already knows a zero-hop direct route. Two-byte and three-byte clients remain unaffected. |
 | `filter 1byte off` | | Disables the 1-byte filter. The setting is saved and survives reboots, including firmware updates. |
 | `filter 1byte` | | Shows whether the 1-byte filter is on or off. |
@@ -54,6 +54,7 @@ The full SaveMeshcore command reference is in [docs/savemeshcore_cli.md](./docs/
 | `filter autoflow off` | | Keeps the fixed rate limits only. |
 | `filter flow req <burst> <secs>` | 3 / 60 | `REQ` burst, then one per refill interval. Burst 0-255 (0 disables the class), refill 1-3600 s. Omit the numbers to show the value. |
 | `filter flow anon <burst> <secs>` | 4 / 150 | The same for `ANON_REQ`. |
+| `filter flow sweep <targets> <minutes>` | 10 / 60 | Login sweep cap. One claimed sender key may send forwarded `ANON_REQ` logins to at most this many different destinations per window; repeats to a destination already used in the window pass. Targets 0-16, minutes 1-1440. `filter flow sweep off` sets targets to 0. Omit the numbers to show the value. Applies while `filter flow` is on and the `anon` burst is not 0. |
 
 **1-byte filter and login:** A 1-byte client can log in to this repeater only if its login arrives as a zero-hop direct packet, meaning the client already has a known direct path to it. A client with no known path sends the login as a flood (`src/helpers/BaseChatMesh.cpp:642-645`). That flood is now dropped on receipt, before authentication, so a first login from a default-configured (1-byte) client fails even as a neighbour and gets no reply. 2-byte and 3-byte clients are unaffected. The same drop stops the repeater updating its own neighbour and contact view from 1-byte flood adverts. The packet is dropped before local processing because the repeater answers a flood request with a flood reply using the request's hash size, and its own originated floods do not pass through the forwarding check; 1-byte flood replies are avoided both by the receive drop and by `sendFloodReply` using at least the repeater's own hash size. Direct packets that reach this repeater have hop count 0 and pass. To roll back, use the local serial console: `filter 1byte off` and, if needed, `filter data off`.
 
@@ -85,7 +86,7 @@ Check all filters in one request, which is handy over LoRa:
 
 ```text
 filter
-> 1byte on, data on, public off, advert 40h, flow on, autoflow on
+> 1byte on, data on, public off, advert 40h, flow on, autoflow on, sweep 10/60m
 ```
 
 Check one filter at a time:
@@ -262,7 +263,7 @@ There are a number of fairly major features in the pipeline, with no particular 
 
 ## Credits
 
-The flood request flow limiter (`filter flow`, `filter autoflow`) is adapted from [PQ-mesh](https://github.com/perquna/pq-mesh) by PQ (perquna) ([pq3.1, `examples/simple_repeater/FlowLimiter.h`](https://github.com/perquna/pq-mesh/blob/pqmesh-pq3.1/examples/simple_repeater/FlowLimiter.h)), MIT licence. Credit for the original design and implementation goes to PQ. The licence text and attribution are in [`licenses/`](licenses/).
+The flood request flow limiter (`filter flow`, `filter autoflow`) is adapted from [PQ-mesh](https://github.com/perquna/pq-mesh) by PQ (perquna) ([pq3.1, `examples/simple_repeater/FlowLimiter.h`](https://github.com/perquna/pq-mesh/blob/pqmesh-pq3.1/examples/simple_repeater/FlowLimiter.h)), MIT licence. The login sweep cap (`filter flow sweep`) follows the concept of the sweep setting in PQ-mesh by PQ (perquna). Credit for the original design and implementation goes to PQ. The licence text and attribution are in [`licenses/`](licenses/).
 
 ## 📞 Get Support
 

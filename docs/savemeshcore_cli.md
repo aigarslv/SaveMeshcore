@@ -49,7 +49,7 @@ These values are set once and can be changed afterwards. They are not enforced a
 **Usage:**
 - `filter`
 
-**Example reply:** `> 1byte on, data on, public off, advert 40h, flow on, autoflow on`
+**Example reply:** `> 1byte on, data on, public off, advert 40h, flow on, autoflow on, sweep 10/60m`
 
 **Note:** Shows the state of every SaveMeshcore filter in one reply, so all of them can be checked with a single remote request.
 
@@ -142,6 +142,9 @@ Original flow limiter author **PQ (perquna)**, [PQ-mesh pq3.1, FlowLimiter.h](ht
 | `filter autoflow on` or `filter autoflow off` | Detect regular polling while flow control is enabled. Default on. |
 | `filter flow req 3 60` | REQ default burst of 3, then one per 60 seconds |
 | `filter flow anon 4 150` | ANON_REQ default burst of 4, then one per 150 seconds |
+| `filter flow sweep` | Read the login sweep cap |
+| `filter flow sweep 10 60` | Default: one sender key may log in to at most 10 different destinations per 60 minutes through this repeater |
+| `filter flow sweep off` | Disable the sweep cap (targets 0) |
 
 Omit both numbers to query a class. Accepts burst 0–255 (0 disables the class) and refill 1–3600 seconds. A successful configuration change clears the in-memory flow table. Disabling flow preserves the autoflow preference. Reboot preserves settings only. Failed saves restore the previous in-memory values.
 
@@ -149,4 +152,15 @@ Autoflow requires six or more intervals and smoothed absolute timing deviation b
 
 This checks eligible scoped and unscoped flood relays only. Direct traffic, locally generated replies, Public channel settings, conversation, group traffic and existing advert controls are unchanged. No ACL boost or reporting. REQ uses the one-byte destination and source fields, so collisions can share a budget. ANON_REQ uses the destination byte and six bytes of the claimed sender key. These identifiers do not authenticate a sender.
 
-The table contains 32 entries on STM32 and 128 elsewhere. Each entry uses 24 bytes. New flows evict the least recently seen entry when full, so a busy repeater can forget an earlier rate limit.
+The flow table contains 32 entries on STM32 and 256 elsewhere. Each entry uses 24 bytes (768 bytes and 6 KB). When the table is full, a new flow replaces the oldest entry that is not currently throttled. Only if every entry is throttled does it replace the oldest entry overall, so active offenders stay tracked under load, but a very busy repeater can still forget an earlier rate limit.
+
+#### Login sweep cap
+
+Flow limits are per destination and source, so one sender logging in to many different repeaters stays under every flow limit. `filter flow sweep <targets> <minutes>` limits how many different destinations one claimed sender key may reach with forwarded flood `ANON_REQ` per window. Targets accept 0-16 (0 or `off` disables), minutes accept 1-1440. Default 10 targets per 60 minutes. A login to a destination already used in the window passes. The window starts at a key's first counted login and restarts after it expires. A new destination beyond the cap is dropped. The sweep check runs before the flow check, so a rejected login spends no flow budget, and a login rejected by the flow check does not count as a new destination. Changing the setting clears the in-memory table. The state is RAM-only: 16 entries of 28 bytes on STM32 and 64 elsewhere, replacing the entry with the oldest window start when full.
+
+Limits:
+
+- The sender key in `ANON_REQ` is claimed, not verified. A sender that rotates keys evades the cap.
+- Only logins relayed through this repeater are seen.
+- A legitimate admin or monitoring tool that logs in to many repeaters through one repeater is capped as well (10 per hour by default).
+- Logins addressed to this repeater are handled before forwarding and are not affected.

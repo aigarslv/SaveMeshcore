@@ -15,7 +15,7 @@ TEST(FilterPrefs, FreshDeviceGetsDefaultsAndWritesFile) {
   EXPECT_EQ(p.filter_1byte, 1);
   EXPECT_EQ(p.filter_data, 1);
   EXPECT_EQ(p.filter_public, 0);
-  EXPECT_EQ(sidecar(fs), "{f_1byte:1,f_data:1,f_public:0,f_ver:2,f_adv:40,fl_on:1,fl_auto:1,fl_rb:3,fl_rs:60,fl_ab:4,fl_as:150}");
+  EXPECT_EQ(sidecar(fs), "{f_1byte:1,f_data:1,f_public:0,f_ver:2,f_adv:40,fl_on:1,fl_auto:1,fl_rb:3,fl_rs:60,fl_ab:4,fl_as:150,fl_st:10,fl_sm:60}");
 }
 
 TEST(FilterPrefs, StockPrefsWithoutFilterKeysKeepDefaults) {
@@ -62,7 +62,7 @@ TEST(FilterPrefs, SaveAndReloadRoundTrip) {
   p.filter_data = 0;
   p.filter_public = 1;
   ASSERT_TRUE(p.save(&fs));
-  EXPECT_EQ(sidecar(fs), "{f_1byte:0,f_data:0,f_public:1,f_ver:2,f_adv:40,fl_on:1,fl_auto:1,fl_rb:3,fl_rs:60,fl_ab:4,fl_as:150}");
+  EXPECT_EQ(sidecar(fs), "{f_1byte:0,f_data:0,f_public:1,f_ver:2,f_adv:40,fl_on:1,fl_auto:1,fl_rb:3,fl_rs:60,fl_ab:4,fl_as:150,fl_st:10,fl_sm:60}");
 
   FilterPrefs q;
   q.begin(&fs);
@@ -79,7 +79,7 @@ TEST(FilterPrefs, OldSidecarWithoutVersionForcesOneByteOnOnce) {
   EXPECT_EQ(p.filter_1byte, 1);
   EXPECT_EQ(p.filter_data, 0);
   EXPECT_EQ(p.filter_public, 1);
-  EXPECT_EQ(sidecar(fs), "{f_1byte:1,f_data:0,f_public:1,f_ver:2,f_adv:40,fl_on:1,fl_auto:1,fl_rb:3,fl_rs:60,fl_ab:4,fl_as:150}");
+  EXPECT_EQ(sidecar(fs), "{f_1byte:1,f_data:0,f_public:1,f_ver:2,f_adv:40,fl_on:1,fl_auto:1,fl_rb:3,fl_rs:60,fl_ab:4,fl_as:150,fl_st:10,fl_sm:60}");
 }
 
 TEST(FilterPrefs, OneByteOffSurvivesRebootAfterMigration) {
@@ -172,7 +172,7 @@ TEST(FloodMaxAdvert, FreshInstallGetsThree) {
   FilterPrefs p;
   uint8_t v = 8;
   EXPECT_EQ(bootAdvert(fs, p, v), 3);
-  EXPECT_EQ(sidecar(fs), "{f_1byte:1,f_data:1,f_public:0,f_ver:3,f_adv:40,fl_on:1,fl_auto:1,fl_rb:3,fl_rs:60,fl_ab:4,fl_as:150}");
+  EXPECT_EQ(sidecar(fs), "{f_1byte:1,f_data:1,f_public:0,f_ver:3,f_adv:40,fl_on:1,fl_auto:1,fl_rb:3,fl_rs:60,fl_ab:4,fl_as:150,fl_st:10,fl_sm:60}");
 }
 
 TEST(FloodMaxAdvert, ExistingV2With8BecomesThree) {
@@ -183,7 +183,7 @@ TEST(FloodMaxAdvert, ExistingV2With8BecomesThree) {
   EXPECT_EQ(bootAdvert(fs, p, v), 3);
   EXPECT_EQ(p.version, 3);
   EXPECT_EQ(p.filter_1byte, 0);   // v2 step does not run again
-  EXPECT_EQ(sidecar(fs), "{f_1byte:0,f_data:1,f_public:0,f_ver:3,f_adv:40,fl_on:1,fl_auto:1,fl_rb:3,fl_rs:60,fl_ab:4,fl_as:150}");
+  EXPECT_EQ(sidecar(fs), "{f_1byte:0,f_data:1,f_public:0,f_ver:3,f_adv:40,fl_on:1,fl_auto:1,fl_rb:3,fl_rs:60,fl_ab:4,fl_as:150,fl_st:10,fl_sm:60}");
 }
 
 TEST(FloodMaxAdvert, StricterValuesAreKept) {
@@ -498,7 +498,7 @@ TEST(RequestFlow, Configuration) {
   EXPECT_FALSE(cmd("filter public off"));
   EXPECT_FALSE(cmd("filter autoflowx"));
   EXPECT_TRUE(cmd("filter flow"));
-  EXPECT_STREQ(out,"> flow on, autoflow on, req 3/60, anon 4/150");
+  EXPECT_STREQ(out,"> flow on, autoflow on, req 3/60, anon 4/150, sweep 10/60m");
   for(auto s : {"filter flow req 256 60","filter flow anon 1 0","filter flow req -1 60",
                 "filter flow req 1 3601","filter flow req 3 2x","filter autoflow 1"}) {
     ASSERT_TRUE(cmd(s));
@@ -530,15 +530,195 @@ TEST(RequestFlow, Capacity) {
   FlowSettings c;
   c.reqBurst=1;
   Request p;
-  EXPECT_EQ(sizeof(f),24u*RequestFlow::Slots);
+  EXPECT_EQ(sizeof(f),24u*RequestFlow::Slots+28u*RequestFlow::SweepSlots);
+  auto id=[&](unsigned i) { p.payload[0]=i&255; p.payload[1]=i>>8; };
   for(unsigned i=0;i<=RequestFlow::Slots;i++) {
-    p.payload[0]=i;
+    id(i);
     EXPECT_TRUE(f.allow(&p,c,i));
   }
-  p.payload[0]=1;
+  id(1);
   EXPECT_FALSE(f.allow(&p,c,500));
-  p.payload[0]=0;
+  id(0);
   EXPECT_TRUE(f.allow(&p,c,501));
+}
+
+TEST(RequestFlow, EvictionKeepsThrottledFlows) {
+  RequestFlow f;
+  FlowSettings c;
+  c.reqBurst=1;
+  Request p;
+  auto id=[&](unsigned i) { p.payload[0]=i&255; p.payload[1]=i>>8; };
+  // Flow 0 is the oldest and throttled. The rest were seen later but their
+  // burst is spent (due in the past after waiting), so they carry no debt.
+  id(0);
+  EXPECT_TRUE(f.allow(&p,c,0));
+  for(unsigned i=1;i<RequestFlow::Slots;i++) {
+    c.reqSeconds=1;
+    id(i);
+    EXPECT_TRUE(f.allow(&p,c,i));
+  }
+  c.reqSeconds=60;
+  const uint32_t t=10000; // flows 1.. are no longer ahead, flow 0 still is
+  for(unsigned i=RequestFlow::Slots;i<RequestFlow::Slots+100;i++) {
+    id(i);
+    EXPECT_TRUE(f.allow(&p,c,t+i));
+  }
+  id(0);
+  EXPECT_FALSE(f.allow(&p,c,t+200)); // survived, still throttled
+}
+
+TEST(RequestFlow, EvictionFallsBackToOldestWhenAllThrottled) {
+  RequestFlow f;
+  FlowSettings c;
+  c.reqBurst=1;
+  Request p;
+  auto id=[&](unsigned i) { p.payload[0]=i&255; p.payload[1]=i>>8; };
+  for(unsigned i=0;i<RequestFlow::Slots;i++) { id(i); EXPECT_TRUE(f.allow(&p,c,i)); }
+  id(RequestFlow::Slots);
+  EXPECT_TRUE(f.allow(&p,c,RequestFlow::Slots));
+  id(0);                                   // oldest was evicted
+  EXPECT_TRUE(f.allow(&p,c,RequestFlow::Slots+1));
+}
+
+namespace {
+// ANON_REQ to destination d from claimed key k.
+struct Login : Request {
+  Login(uint8_t d, uint8_t k) { type=7; payload[0]=d; for(int i=1;i<=6;i++) payload[i]=k; payload[7]=k; }
+};
+}
+
+TEST(LoginSweep, CapsDistinctDestinations) {
+  RequestFlow f;
+  FlowSettings c;
+  c.anonBurst=255;
+  for(unsigned d=1;d<=10;d++) { Login p(d,1); EXPECT_TRUE(f.allow(&p,c,d)); }
+  Login eleventh(11,1);
+  EXPECT_FALSE(f.allow(&eleventh,c,20));
+  Login again(3,1);
+  EXPECT_TRUE(f.allow(&again,c,21));
+  Login other(11,2);                      // other keys are unaffected
+  EXPECT_TRUE(f.allow(&other,c,22));
+  EXPECT_FALSE(f.allow(&eleventh,c,23));
+}
+
+TEST(LoginSweep, WindowExpiryAndWrap) {
+  RequestFlow f;
+  FlowSettings c;
+  c.anonBurst=255;
+  c.sweepTargets=2;
+  c.sweepMinutes=1;
+  const uint32_t t=UINT32_MAX-30000;
+  Login a(1,1),b(2,1),d(3,1);
+  EXPECT_TRUE(f.allow(&a,c,t));
+  EXPECT_TRUE(f.allow(&b,c,t+1));
+  EXPECT_FALSE(f.allow(&d,c,t+59999));    // spans the 32-bit wrap
+  EXPECT_TRUE(f.allow(&d,c,t+60000));     // new window
+  EXPECT_TRUE(f.allow(&a,c,t+60001));     // second target of the new window
+  EXPECT_FALSE(f.allow(&b,c,t+60002));    // third rejected
+}
+
+TEST(LoginSweep, OffAndOtherTypesBypass) {
+  RequestFlow f;
+  FlowSettings c;
+  c.anonBurst=255;
+  c.sweepTargets=0;
+  for(unsigned d=1;d<=40;d++) { Login p(d,1); EXPECT_TRUE(f.allow(&p,c,d)); }
+  c.sweepTargets=1;
+  Login a(1,9),b(2,9);
+  EXPECT_TRUE(f.allow(&a,c,100));
+  b.flood=false;
+  EXPECT_TRUE(f.allow(&b,c,100));         // direct is never evaluated
+  b.flood=true;
+  b.type=0;                               // REQ is not swept
+  EXPECT_TRUE(f.allow(&b,c,100));
+}
+
+TEST(LoginSweep, RejectedSweepSpendsNoBudgetAndRejectedGcraRecordsNothing) {
+  RequestFlow f;
+  FlowSettings c;
+  c.anonBurst=1;
+  c.sweepTargets=1;
+  Login a(1,1),b(2,1);
+  EXPECT_TRUE(f.allow(&a,c,0));
+  EXPECT_FALSE(f.allow(&b,c,0));          // sweep reject
+  c.sweepTargets=2;
+  EXPECT_TRUE(f.allow(&b,c,0));           // flow (2,1) budget was untouched
+  // GCRA reject must not add a destination.
+  RequestFlow g;
+  c.sweepTargets=2;
+  Login x(1,5),y(2,5);
+  EXPECT_TRUE(g.allow(&x,c,0));
+  EXPECT_FALSE(g.allow(&x,c,1));          // GCRA reject, same destination
+  Login z(3,5);
+  EXPECT_TRUE(g.allow(&y,c,2));
+  EXPECT_FALSE(g.allow(&z,c,3));          // two used, third rejected
+  RequestFlow h;
+  c.anonBurst=1;
+  c.sweepTargets=2;
+  EXPECT_TRUE(h.allow(&x,c,0));
+  EXPECT_FALSE(h.allow(&x,c,1));
+  EXPECT_TRUE(h.allow(&y,c,1));
+  EXPECT_FALSE(h.allow(&z,c,2));
+}
+
+TEST(LoginSweep, TableFullEvictsOldestWindow) {
+  RequestFlow f;
+  FlowSettings c;
+  c.anonBurst=255;
+  c.sweepTargets=1;
+  for(unsigned k=0;k<RequestFlow::SweepSlots;k++) { Login p(1,k+1); EXPECT_TRUE(f.allow(&p,c,k)); }
+  Login fresh(1,200);
+  EXPECT_TRUE(f.allow(&fresh,c,1000));    // evicts key 1
+  Login second(2,2);
+  EXPECT_FALSE(f.allow(&second,c,1001));  // key 2 still tracked
+  Login evicted(2,1);
+  EXPECT_TRUE(f.allow(&evicted,c,1002));  // key 1 forgotten
+}
+
+TEST(LoginSweep, CliLimitsAndPersistence) {
+  MockFS fs;
+  FilterPrefs prefs;
+  fs.files[FILTER_PREFS_FILE]="{f_ver:3}";
+  prefs.begin(&fs);
+  EXPECT_EQ(prefs.flow.sweepTargets,10);  // missing keys read as defaults
+  EXPECT_EQ(prefs.flow.sweepMinutes,60);
+  RequestFlow f;
+  char out[160];
+  auto cmd=[&](const char* t) { EXPECT_TRUE(prefs.flowCommand(&fs,f,t,out)); };
+  cmd("filter flow sweep");
+  EXPECT_STREQ(out,"> sweep 10/60m");
+  for(auto s : {"filter flow sweep 17 60","filter flow sweep 5 0","filter flow sweep 5 1441",
+                "filter flow sweep 5","filter flow sweep x","filter flow sweep -1 5","filter flow sweep 5 5x"}) {
+    cmd(s);
+    EXPECT_EQ(strncmp(out,"Error",5),0) << s;
+  }
+  EXPECT_EQ(prefs.flow.sweepTargets,10);
+  cmd("filter flow sweep 16 1440"); EXPECT_STREQ(out,"OK");
+  cmd("filter flow sweep 0 1");     EXPECT_STREQ(out,"OK");
+  cmd("filter flow sweep 3 7");     EXPECT_STREQ(out,"OK");
+  FilterPrefs q;
+  q.begin(&fs);
+  EXPECT_EQ(q.flow.sweepTargets,3);
+  EXPECT_EQ(q.flow.sweepMinutes,7);
+  cmd("filter flow");
+  EXPECT_STREQ(out,"> flow on, autoflow on, req 3/60, anon 4/150, sweep 3/7m");
+  cmd("filter flow sweep off");
+  cmd("filter flow sweep");
+  EXPECT_STREQ(out,"> sweep off");
+  FilterPrefs r;
+  r.begin(&fs);
+  EXPECT_EQ(r.flow.sweepTargets,0);
+  EXPECT_EQ(r.flow.sweepMinutes,7);
+  fs.fail_writes=true;
+  cmd("filter flow sweep 5 5");
+  EXPECT_EQ(strncmp(out,"Error",5),0);
+  EXPECT_EQ(prefs.flow.sweepTargets,0);   // rolled back
+  fs.fail_writes=false;
+  fs.files[FILTER_PREFS_FILE]="{f_ver:3,fl_st:99,fl_sm:0}";
+  FilterPrefs bad;
+  bad.begin(&fs);
+  EXPECT_EQ(bad.flow.sweepTargets,10);
+  EXPECT_EQ(bad.flow.sweepMinutes,60);
 }
 
 // Transactional save: a failed or interrupted save must never lose the
@@ -547,7 +727,7 @@ TEST(RequestFlow, Capacity) {
 static const char* kTmp = FILTER_PREFS_TMP;
 
 static const char* kUserFile =
-    "{f_1byte:1,f_data:1,f_public:1,f_ver:3,f_adv:72,fl_on:0,fl_auto:1,fl_rb:3,fl_rs:60,fl_ab:4,fl_as:150}";
+    "{f_1byte:1,f_data:1,f_public:1,f_ver:3,f_adv:72,fl_on:0,fl_auto:1,fl_rb:3,fl_rs:60,fl_ab:4,fl_as:150,fl_st:10,fl_sm:60}";
 
 static void expectUserConfig(MockFS& fs) {
   FilterPrefs q;

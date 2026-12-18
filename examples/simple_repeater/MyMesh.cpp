@@ -1545,13 +1545,16 @@ void MyMesh::handleCommand(uint32_t sender_timestamp, char *command, char *reply
   } else if (memcmp(command, "filter", 6) == 0 && StrHelper::isBlank(&command[6])) {
     char advert_text[24];
     formatAdvertSetting(advert_text, sizeof(advert_text), "%uh");
-    sprintf(reply, "> 1byte %s, data %s, public %s, advert %s, flow %s, autoflow %s",
+    char sweep_text[16];
+    _filter_prefs.formatSweep(sweep_text, sizeof(sweep_text));
+    sprintf(reply, "> 1byte %s, data %s, public %s, advert %s, flow %s, autoflow %s, sweep %s",
             _filter_prefs.filter_1byte ? "on" : "off",
             _filter_prefs.filter_data ? "on" : "off",
             _filter_prefs.filter_public ? "on" : "off",
             advert_text,
             _filter_prefs.flow.enabled ? "on" : "off",
-            _filter_prefs.flow.automatic ? "on" : "off");
+            _filter_prefs.flow.automatic ? "on" : "off",
+            sweep_text);
   } else if (matchCommand(command, "filter advert", &advert_arg)) {
     uint16_t hours;
     if (!*advert_arg) {

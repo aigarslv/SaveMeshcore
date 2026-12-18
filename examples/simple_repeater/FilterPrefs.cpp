@@ -61,7 +61,8 @@ bool FilterPrefs::sameValues(const FilterPrefs& o) const {
          version == o.version && flow.enabled == o.flow.enabled &&
          flow.automatic == o.flow.automatic && flow.reqBurst == o.flow.reqBurst &&
          flow.reqSeconds == o.flow.reqSeconds && flow.anonBurst == o.flow.anonBurst &&
-         flow.anonSeconds == o.flow.anonSeconds;
+         flow.anonSeconds == o.flow.anonSeconds &&
+         flow.sweepTargets == o.flow.sweepTargets && flow.sweepMinutes == o.flow.sweepMinutes;
 }
 
 // Moves the finished tmp file over the main file. rename() replaces atomically
@@ -79,6 +80,8 @@ void FilterPrefs::sanitise() {
   flow.automatic = !!flow.automatic;
   if (!flow.reqSeconds || flow.reqSeconds > 3600) flow.reqSeconds = 60;
   if (!flow.anonSeconds || flow.anonSeconds > 3600) flow.anonSeconds = 150;
+  if (flow.sweepTargets > 16) flow.sweepTargets = 10;
+  if (!flow.sweepMinutes || flow.sweepMinutes > 1440) flow.sweepMinutes = 60;
   if (advert_hours != 0 && (advert_hours < 23 || advert_hours > 254))
     advert_hours = savemesh::AdvertBloom::DefaultHours;
   filter_1byte = filter_1byte ? 1 : 0;
@@ -146,6 +149,11 @@ bool FilterPrefs::save(FILESYSTEM* fs) {
 }
 
 
+void FilterPrefs::formatSweep(char* out, size_t size) const {
+  if (!flow.sweepTargets) snprintf(out, size, "off");
+  else snprintf(out, size, "%u/%um", (unsigned)flow.sweepTargets, (unsigned)flow.sweepMinutes);
+}
+
 bool FilterPrefs::flowCommand(FILESYSTEM* fs, savemesh::RequestFlow& table,
                               const char* command, char* reply) {
   const char* arg;
@@ -155,16 +163,31 @@ bool FilterPrefs::flowCommand(FILESYSTEM* fs, savemesh::RequestFlow& table,
 
   if (!*arg) {
     if (automatic) sprintf(reply, "> autoflow %s", flow.automatic ? "on" : "off");
-    else sprintf(reply, "> flow %s, autoflow %s, req %u/%u, anon %u/%u",
-                 flow.enabled ? "on" : "off", flow.automatic ? "on" : "off",
-                 (unsigned)flow.reqBurst, (unsigned)flow.reqSeconds,
-                 (unsigned)flow.anonBurst, (unsigned)flow.anonSeconds);
+    else {
+      char sweep[16];
+      formatSweep(sweep, sizeof(sweep));
+      sprintf(reply, "> flow %s, autoflow %s, req %u/%u, anon %u/%u, sweep %s",
+              flow.enabled ? "on" : "off", flow.automatic ? "on" : "off",
+              (unsigned)flow.reqBurst, (unsigned)flow.reqSeconds,
+              (unsigned)flow.anonBurst, (unsigned)flow.anonSeconds, sweep);
+    }
     return true;
   }
   const savemesh::FlowSettings saved = flow;
   const char* params;
   const bool anon = !automatic && matchCommand(arg, "anon", &params);
-  if (anon || (!automatic && matchCommand(arg, "req", &params))) {
+  if (!automatic && matchCommand(arg, "sweep", &params)) {
+    if (!*params) {
+      char sweep[16];
+      formatSweep(sweep, sizeof(sweep));
+      sprintf(reply, "> sweep %s", sweep);
+      return true;
+    }
+    if (!flow.setSweep(params)) {
+      strcpy(reply, "Error - targets 0-16 and minutes 1-1440, or off");
+      return true;
+    }
+  } else if (anon || (!automatic && matchCommand(arg, "req", &params))) {
     if (!*params) {
       sprintf(reply, "> %s %u %u", anon ? "anon" : "req",
               (unsigned)(anon ? flow.anonBurst : flow.reqBurst),
@@ -182,7 +205,8 @@ bool FilterPrefs::flowCommand(FILESYSTEM* fs, savemesh::RequestFlow& table,
 
   if (saved.enabled != flow.enabled || saved.automatic != flow.automatic ||
       saved.reqBurst != flow.reqBurst || saved.reqSeconds != flow.reqSeconds ||
-      saved.anonBurst != flow.anonBurst || saved.anonSeconds != flow.anonSeconds) {
+      saved.anonBurst != flow.anonBurst || saved.anonSeconds != flow.anonSeconds ||
+      saved.sweepTargets != flow.sweepTargets || saved.sweepMinutes != flow.sweepMinutes) {
     if (!save(fs)) {
       flow = saved;
       strcpy(reply, "Error - could not save filter settings");
