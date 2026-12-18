@@ -65,10 +65,11 @@ These values are set once and can be changed afterwards. They are not enforced a
 
 **Why:** A 1-byte hash is the first byte of a repeater's public key, so about 1 repeater in 256 shares any given value. With 200 repeaters in range, a given hash is shared by 0.8 other repeaters on average; with 2-byte hashes that falls to 0.003. A 1-byte path entry therefore cannot identify which repeater a packet went through, and an advert's 1-byte path matches several repeaters. With 2-byte or 3-byte hashes a repeater in a path can be pinpointed. That is what path-based decisions need, such as blocking one upstream repeater or tracing a route. Dropping 1-byte traffic is meant to improve overall mesh health and trackability: with unambiguous paths, a flooding or misbehaving node can be traced to the repeaters it travels through. The effect grows as more repeaters drop 1-byte traffic. Airtime is a secondary reason: 1-byte packets are slightly shorter, not longer.
 
-**Note:** When `on`, the repeater does not forward any packet, flood or direct, whose path uses 1-byte hashes and has at least one hop. These are exceptions that are still forwarded:
+**Note:** When `on`, the repeater does not forward any direct packet whose path uses 1-byte hashes and has at least one hop, and does not forward any flood that uses 1-byte hashes, even at zero hops. A sender encodes its hash size in a flood from the first transmission, so a 1-byte flood is recognised immediately. Floods from default-configured 1-byte clients (group text, flooded messages, logins, adverts) are therefore not relayed by this repeater. The fix is to set the client to 2-byte or 3-byte path hashes. These are still forwarded:
 
-- Zero-hop packets (no path yet). A packet with no path reports a hash size of 1, so the hop count is checked as well.
-- Packets with 2-byte or 3-byte path hashes.
+- Floods and direct packets with 2-byte or 3-byte path hashes, including neighbour traffic at zero hops.
+- Zero-hop direct packets. They always carry a path length of 0, so they hold no size information and are not judged. They are never forwarded anyway.
+- Packets addressed to this repeater itself, which are handled before forwarding.
 
 Only `TRACE` is exempt. Two cases need explanation:
 

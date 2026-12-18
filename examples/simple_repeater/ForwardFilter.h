@@ -14,11 +14,18 @@ static_assert(PAYLOAD_TYPE_RAW_CUSTOM == 0x0F, "Review the data filter for the n
 
 // When enabled, drops any packet, flood or direct, whose path uses 1-byte
 // hashes. There is no exemption by payload type, only hash size detection.
-// getPathHashSize() reports 1 for path_len == 0, so a zero-hop packet looks
-// like a 1-byte packet. Requiring getPathHashCount() > 0 keeps zero-hop
-// packets (including all 2-byte-mode neighbour traffic) forwardable. For a
-// direct packet the path is the remaining route, so count > 0 means it still
-// has hops to travel in 1-byte hashes.
+//
+// Floods: Mesh::sendFlood encodes the sender's hash size at zero hops
+// (setPathHashSizeAndCount(size, 0)), so a 2-byte zero-hop flood has path_len
+// 0x40 and a 3-byte one 0x80. Only a 1-byte sender produces path_len 0x00.
+// getPathHashSize() == 1 is therefore reliable at any hop count, including
+// zero, and 1-byte floods are dropped immediately.
+//
+// Direct: Mesh::sendZeroHop always writes path_len 0, whatever the sender's
+// hash mode, so a zero-hop direct packet carries no size information (and is
+// never forwarded anyway). It is not judged. For a direct packet with hops the
+// path is the remaining route, so count > 0 with size 1 means it still has
+// hops to travel in 1-byte hashes.
 //
 // TRACE is never dropped. A direct TRACE appends SNR bytes to its path
 // (src/Mesh.cpp:42-64), so its path-length bits do not describe hash size,
@@ -30,8 +37,8 @@ static_assert(PAYLOAD_TYPE_RAW_CUSTOM == 0x0F, "Review the data filter for the n
 inline bool shouldDropOneByte(const mesh::Packet* packet, bool enabled) {
   if (!enabled) return false;
   if (packet->getPayloadType() == PAYLOAD_TYPE_TRACE) return false;
-  if (packet->getPathHashCount() == 0) return false;
-  return packet->getPathHashSize() == 1;
+  if (packet->isRouteFlood()) return packet->getPathHashSize() == 1;
+  return packet->getPathHashCount() > 0 && packet->getPathHashSize() == 1;
 }
 
 inline bool shouldDropData(const mesh::Packet* packet, bool enabled) {

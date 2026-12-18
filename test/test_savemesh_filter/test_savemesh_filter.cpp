@@ -24,15 +24,38 @@ TEST(SaveMeshFilter, DisabledFiltersDropNothing) {
   }
 }
 
-TEST(SaveMeshFilter, ZeroHopPacketsAlwaysPass) {
-  // getPathHashSize() is 1 when path_len == 0, so only the hop count tells
-  // a zero-hop packet from a 1-byte path.
-  for (uint8_t route = 0; route <= ROUTE_TYPE_TRANSPORT_DIRECT; route++) {
+TEST(SaveMeshFilter, ZeroHopOneByteFloodsAreDropped) {
+  for (uint8_t route : {ROUTE_TYPE_FLOOD, ROUTE_TYPE_TRANSPORT_FLOOD}) {
+    for (uint8_t type : {PAYLOAD_TYPE_GRP_TXT, PAYLOAD_TYPE_TXT_MSG, PAYLOAD_TYPE_ANON_REQ,
+                         PAYLOAD_TYPE_ADVERT, PAYLOAD_TYPE_REQ, PAYLOAD_TYPE_ACK, PAYLOAD_TYPE_PATH}) {
+      Packet p = packet(route, type, 1, 0);
+      EXPECT_TRUE(savemesh::shouldDropOneByte(&p, true)) << (int)route << "/" << (int)type;
+      EXPECT_FALSE(savemesh::shouldDropOneByte(&p, false));
+    }
+  }
+}
+
+TEST(SaveMeshFilter, ZeroHopTwoAndThreeByteFloodsPass) {
+  for (uint8_t route : {ROUTE_TYPE_FLOOD, ROUTE_TYPE_TRANSPORT_FLOOD}) {
+    for (uint8_t hash_size : {2, 3}) {
+      for (uint8_t type : {PAYLOAD_TYPE_GRP_TXT, PAYLOAD_TYPE_TXT_MSG, PAYLOAD_TYPE_ANON_REQ,
+                           PAYLOAD_TYPE_ADVERT}) {
+        Packet p = packet(route, type, hash_size, 0);
+        EXPECT_EQ(p.path_len, hash_size == 2 ? 0x40 : 0x80);
+        EXPECT_FALSE(savemesh::shouldDropOneByte(&p, true)) << (int)route << "/" << (int)type;
+      }
+    }
+  }
+}
+
+TEST(SaveMeshFilter, ZeroHopDirectPacketsAreNotJudged) {
+  // sendZeroHop always writes path_len 0, so the size bits carry no information.
+  for (uint8_t route : {ROUTE_TYPE_DIRECT, ROUTE_TYPE_TRANSPORT_DIRECT}) {
     for (uint8_t type : {PAYLOAD_TYPE_REQ, PAYLOAD_TYPE_TXT_MSG, PAYLOAD_TYPE_ADVERT,
                          PAYLOAD_TYPE_GRP_TXT, PAYLOAD_TYPE_ACK, PAYLOAD_TYPE_PATH}) {
       Packet p = packet(route, type, 1, 0);
+      EXPECT_EQ(p.path_len, 0);
       EXPECT_FALSE(savemesh::shouldDropOneByte(&p, true)) << (int)route << "/" << (int)type;
-      EXPECT_FALSE(savemesh::shouldDropData(&p, true));
     }
   }
 }

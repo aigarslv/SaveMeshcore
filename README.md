@@ -36,7 +36,7 @@ The full SaveMeshcore command reference is in [docs/savemeshcore_cli.md](./docs/
 | Command | Default | Behavior |
 | --- | --- | --- |
 | `filter` | | Shows the state of all filters in one line, for example `> 1byte on, data on, public off`. |
-| `filter 1byte on` | On | Stops forwarding flood and direct packets whose path uses 1-byte hashes and has at least one hop. Zero-hop packets and 2-byte or 3-byte hash packets are still forwarded. `TRACE` is never dropped, so traceroutes keep working. No other payload type is exempt. A legacy 1-byte client can no longer log in to a repeater through a SaveMeshcore repeater, only to one it reaches directly or over 2-byte or 3-byte paths. |
+| `filter 1byte on` | On | Stops forwarding flood packets that use 1-byte hashes, including at zero hops, and direct packets that use 1-byte hashes and have at least one hop. Floods from default-configured 1-byte clients are therefore not relayed at all; set the client to 2-byte or 3-byte path hashes. Neighbours on 2-byte or 3-byte paths are unaffected, and messages addressed to the repeater itself still arrive. `TRACE` is never dropped, so traceroutes keep working. No other payload type is exempt. A legacy 1-byte client can no longer log in to a repeater through a SaveMeshcore repeater, only to one it reaches directly or over 2-byte or 3-byte paths. |
 | `filter 1byte off` | | Disables the 1-byte filter. The setting is saved and survives reboots, including firmware updates. |
 | `filter 1byte` | | Shows whether the 1-byte filter is on or off. |
 | `filter data on` | On | Stops forwarding payload types `0x06` (`GRP_DATA`), `0x0C`–`0x0E` (reserved unsigned types), and `0x0F` (`RAW_CUSTOM`), in flood and direct routing. |
