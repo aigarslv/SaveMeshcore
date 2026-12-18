@@ -31,9 +31,11 @@ static_assert(PAYLOAD_TYPE_RAW_CUSTOM == 0x0F, "Review the data filter for the n
 // (src/Mesh.cpp:42-64), so its path-length bits do not describe hash size,
 // and dropping traces would break traceroutes. No other type is exempt.
 //
-// A login (ANON_REQ) addressed to this repeater is delivered before
-// forwarding is considered, so it is unaffected. Only forwarding a 1-byte
-// login toward another repeater is dropped.
+// Floods with 1-byte hashes are also dropped on receive (see
+// shouldDropOnReceive) before local processing, including logins (ANON_REQ).
+// Only zero-hop DIRECT packets (path_len 0, written by sendZeroHop regardless
+// of mode) are not judged, so a 1-byte client reaches this repeater only via a
+// known zero-hop direct route.
 inline bool shouldDropOneByte(const mesh::Packet* packet, bool enabled) {
   if (!enabled) return false;
   if (packet->getPayloadType() == PAYLOAD_TYPE_TRACE) return false;
@@ -53,9 +55,11 @@ inline bool shouldDropData(const mesh::Packet* packet, bool enabled) {
 // processing. The repeater answers a flood request using the request's hash
 // size (sendFloodReply with getPathHashSize()), and floods it originates do not
 // pass through allowPacketForward, so without this a 1-byte flood login or
-// status request makes the repeater send a 1-byte flood reply. A direct packet
-// that reaches its destination has hop count 0 and passes, so direct traffic to
-// this repeater is unaffected. TRACE always passes the 1-byte part.
+// status request makes the repeater send a 1-byte flood reply. Floods with 1-byte
+// hashes are therefore dropped before local processing, including logins. Only
+// zero-hop DIRECT packets (path_len 0, written by sendZeroHop regardless of
+// mode) are not judged, so a 1-byte client reaches this repeater only via a
+// known zero-hop direct route. TRACE always passes the 1-byte part.
 inline bool shouldDropOnReceive(const mesh::Packet* packet, bool filter_1byte, bool filter_data) {
   return shouldDropOneByte(packet, filter_1byte) || shouldDropData(packet, filter_data);
 }

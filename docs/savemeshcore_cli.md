@@ -69,11 +69,10 @@ These values are set once and can be changed afterwards. They are not enforced a
 
 - Floods and direct packets with 2-byte or 3-byte path hashes, including neighbour traffic at zero hops.
 - Zero-hop direct packets. They always carry a path length of 0, so they hold no size information and are not judged. They are never forwarded anyway.
-- Packets addressed to this repeater itself, which are handled before forwarding.
 
 Only `TRACE` is exempt. Two cases need explanation:
 
-- `ANON_REQ` (0x07), the repeater login. A login addressed to this repeater is delivered to it before forwarding is considered, so logging in to a repeater you reach directly still works. A 1-byte login that has to be forwarded to another repeater is dropped. A legacy 1-byte client can therefore no longer log in to a repeater through a SaveMeshcore repeater, only to one it reaches directly or over 2-byte or 3-byte paths.
+- `ANON_REQ` (0x07), the repeater login. A 1-byte flood login is dropped on receive, before local processing, so it fails even at this repeater. One-byte flood packets are dropped before local processing, including login requests. A neighbouring one-byte client can log in only when it already knows a zero-hop direct route. Two-byte and three-byte clients remain unaffected.
 - `TRACE` (0x09) is never dropped. A direct TRACE appends SNR bytes to its path, so its path length bits do not describe hash size (`src/Mesh.cpp:42-64`), and dropping traces would break traceroutes. `ANON_REQ` and all other types have no exemption.
 
 **Login and receive-side drop:** A 1-byte client can log in to this repeater only if its login arrives as a zero-hop direct packet, meaning the client already has a known direct path to it. A client with no known path sends the login as a flood (`src/helpers/BaseChatMesh.cpp:642-645`). That flood is now dropped on receipt, before authentication, so a first login from a default-configured (1-byte) client fails even as a neighbour and gets no reply. 2-byte and 3-byte clients are unaffected. The same drop stops the repeater updating its own neighbour and contact view from 1-byte flood adverts. The packet is dropped before local processing because the repeater answers a flood request with a flood reply using the request's hash size, and its own originated floods do not pass through the forwarding check; dropping on receive avoids that reply airtime. Direct packets that reach this repeater have hop count 0 and pass. To roll back, use the local serial console: `filter 1byte off` and, if needed, `filter data off`.
