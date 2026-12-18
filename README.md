@@ -137,6 +137,10 @@ Older SaveMeshcore builds stored these settings in `/prefs.json`. On first boot,
 
 The automatic release updater checks each new release for upstream implementations using the same filter settings or commands. It also stops if upstream assigns one of the reserved payload IDs `0x0C`-`0x0E`, because SaveMeshcore currently blocks those IDs. Either condition requires manual review before updating, preventing the fork from silently combining incompatible behavior. You can then review the official implementation and move to clean upstream firmware without erasing the device.
 
+## Credits
+
+The flood request flow limiter (`filter flow`, `filter autoflow`) is adapted from [PQ-mesh](https://github.com/perquna/pq-mesh) by PQ (perquna) ([pq3.1, `examples/simple_repeater/FlowLimiter.h`](https://github.com/perquna/pq-mesh/blob/pqmesh-pq3.1/examples/simple_repeater/FlowLimiter.h)), MIT licence. The login sweep cap (`filter flow sweep`) follows the concept of the sweep setting in PQ-mesh by PQ (perquna). Credit for the original design and implementation goes to PQ. The licence text and attribution are in [`licenses/`](licenses/).
+
 ## About MeshCore
 
 MeshCore is a lightweight, portable C++ library that enables multi-hop packet routing for embedded projects using LoRa and other packet radios. It is designed for developers who want to create resilient, decentralized communication networks that work without the internet.
@@ -260,10 +264,6 @@ There are a number of fairly major features in the pipeline, with no particular 
 - [ ] Core: dynamic CR (Coding Rate) for weak vs strong hops
 - [ ] Core: new framework for hosting multiple virtual nodes on one physical device
 - [ ] V2 protocol spec: discussion and consensus around V2 packet protocol, including path hashes, new encryption specs, etc
-
-## Credits
-
-The flood request flow limiter (`filter flow`, `filter autoflow`) is adapted from [PQ-mesh](https://github.com/perquna/pq-mesh) by PQ (perquna) ([pq3.1, `examples/simple_repeater/FlowLimiter.h`](https://github.com/perquna/pq-mesh/blob/pqmesh-pq3.1/examples/simple_repeater/FlowLimiter.h)), MIT licence. The login sweep cap (`filter flow sweep`) follows the concept of the sweep setting in PQ-mesh by PQ (perquna). Credit for the original design and implementation goes to PQ. The licence text and attribution are in [`licenses/`](licenses/).
 
 ## 📞 Get Support
 
