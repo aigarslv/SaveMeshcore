@@ -122,8 +122,6 @@ The check runs only for group packets whose hash byte is `0x11`. Every other pac
 
 Ready-to-flash firmware for every repeater board is published on the [Releases page](https://github.com/aigarslv/SaveMeshcore/releases). Automatic upstream releases use `repeater-vX.Y.Z-savemesh`, where `vX.Y.Z` is the official MeshCore repeater version. SaveMeshcore-only fixes use immutable revision tags such as `repeater-v1.18.0-savemesh.1`, `.2`, and so on; published tags are never moved.
 
-SaveMeshcore releases do not include the `wio-e5_repeater` and `wio-e5-mini_repeater` images. These Seeed Wio-E5 boards have 64 KB of RAM, which leaves too little headroom for the advert Bloom filter and flow table.
-
 A release is published only after every repeater target builds and its artifacts are verified. A failed or interrupted release remains missing or in draft state, and the daily sync retries it even when its tag already exists.
 
 When MeshCore publishes a new official repeater release, the fork merges it, creates the matching tag, and builds all repeater boards automatically.

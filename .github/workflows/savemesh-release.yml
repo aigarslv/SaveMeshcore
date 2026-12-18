@@ -88,17 +88,9 @@ jobs:
       - name: List repeater targets
         id: targets
         shell: bash
-        env:
-          # Newline-separated env names that are not released. The wio-e5
-          # boards have 64 KB RAM, too little headroom for SaveMeshcore filters.
-          EXCLUDED_REPEATER_TARGETS: |
-            wio-e5_repeater
-            wio-e5-mini_repeater
         run: |
           set -euo pipefail
-          targets=$(bash build.sh get-repeater-firmwares-to-build \
-            | { grep -vxFf <(printf '%s\n' "$EXCLUDED_REPEATER_TARGETS") || true; } \
-            | jq -R -s -c 'split("\n") | map(select(length > 0))')
+          targets=$(bash build.sh get-repeater-firmwares-to-build | jq -R -s -c 'split("\n") | map(select(length > 0))')
           count=$(echo "$targets" | jq length)
           if [[ "$count" -eq 0 ]]; then
             echo 'No repeater targets found.' >&2
