@@ -1559,7 +1559,7 @@ void MyMesh::handleCommand(uint32_t sender_timestamp, char *command, char *reply
       formatAdvertSetting(advert_text, sizeof(advert_text), "%u");
       sprintf(reply, "> filter advert %s", advert_text);
     } else if (!savemesh::AdvertBloom::parseHours(advert_arg, &hours)) {
-      strcpy(reply, "Error: filter advert requires 0/off or 24-254 hours");
+      strcpy(reply, "Error: filter advert requires 0, off or 23-254");
     } else {
       const uint8_t previous = _filter_prefs.advert_hours;
       _filter_prefs.advert_hours = (uint8_t)hours;

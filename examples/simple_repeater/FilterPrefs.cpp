@@ -79,7 +79,7 @@ void FilterPrefs::sanitise() {
   flow.automatic = !!flow.automatic;
   if (!flow.reqSeconds || flow.reqSeconds > 3600) flow.reqSeconds = 60;
   if (!flow.anonSeconds || flow.anonSeconds > 3600) flow.anonSeconds = 150;
-  if (advert_hours != 0 && (advert_hours < 24 || advert_hours > 254))
+  if (advert_hours != 0 && (advert_hours < 23 || advert_hours > 254))
     advert_hours = savemesh::AdvertBloom::DefaultHours;
   filter_1byte = filter_1byte ? 1 : 0;
   filter_data = filter_data ? 1 : 0;

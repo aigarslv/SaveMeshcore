@@ -52,11 +52,11 @@ public:
 
   bool active() const { return age != nullptr; }
 
-  // 0 or "off" (any case) disables the relay interval, otherwise 24-254 hours.
+  // 0 or "off" (any case) disables the relay interval, otherwise 23-254 hours.
   static bool parseHours(const char* arg, uint16_t* hours) {
     uint8_t off;
     if (parseOnOff(arg, &off) && off == 0) { *hours = 0; return true; }
-    return parseUnsigned(arg, hours) && (*hours == 0 || (*hours >= 24 && *hours <= 254));
+    return parseUnsigned(arg, hours) && (*hours == 0 || (*hours >= 23 && *hours <= 254));
   }
 
   // Called in loop even when traffic is quiet. Unsigned subtraction

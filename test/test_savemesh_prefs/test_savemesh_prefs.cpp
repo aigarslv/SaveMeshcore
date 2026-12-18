@@ -302,9 +302,9 @@ TEST(AdvertBloom, MigrationAndPersistence) {
 
 TEST(AdvertBloom, Limits) {
   uint16_t h;
-  for (auto s : {"1","23","255","-1","on","24h","65536","24 1","00 1",""})
+  for (auto s : {"1","22","255","-1","on","24h","65536","24 1","00 1",""})
     EXPECT_FALSE(savemesh::AdvertBloom::parseHours(s, &h)) << s;
-  for (auto s : {"24","40","254","48 "})
+  for (auto s : {"23","24","40","254","48 "})
     EXPECT_TRUE(savemesh::AdvertBloom::parseHours(s, &h));
   for (auto s : {"0","off","OFF","Off ","0 "}) {
     h = 99;
@@ -324,13 +324,18 @@ TEST(AdvertBloom, OffPersistsAndSanitiseKeepsIt) {
   FilterPrefs q;
   q.begin(&fs);
   EXPECT_EQ(q.advert_hours, 0);
-  for (const char* bad : {"{f_ver:3,f_adv:1}", "{f_ver:3,f_adv:23}", "{f_ver:3,f_adv:255}"}) {
+  for (const char* bad : {"{f_ver:3,f_adv:1}", "{f_ver:3,f_adv:22}", "{f_ver:3,f_adv:255}"}) {
     MockFS g;
     g.files[FILTER_PREFS_FILE] = bad;
     FilterPrefs r;
     r.begin(&g);
     EXPECT_EQ(r.advert_hours, 40) << bad;
   }
+  MockFS keep;
+  keep.files[FILTER_PREFS_FILE] = "{f_ver:3,f_adv:23}";
+  FilterPrefs k;
+  k.begin(&keep);
+  EXPECT_EQ(k.advert_hours, 23);
   MockFS fresh;
   FilterPrefs d;
   d.begin(&fresh);

@@ -110,7 +110,7 @@ On/off arguments are case-insensitive and ignore trailing spaces, so
 
 Use `filter advert` to read the current value and `filter advert 40` to set it.
 The bare `filter` status line also shows it.
-Default 40 hours, range 24–254 whole hours. `filter advert 0` or `filter advert off`
+Default 40 hours, range 23–254 whole hours. `filter advert 0` or `filter advert off`
 (any case) turns the interval off: incoming flood adverts are no longer checked
 (only the hop cap and the other filters apply), the hourly aging stops, and the
 8 KiB table is freed. The setting is saved as `0` and kept across reboots.
