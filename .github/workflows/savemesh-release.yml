@@ -89,11 +89,15 @@ jobs:
         id: targets
         shell: bash
         env:
-          # Newline-separated env names that are not released. The wio-e5
-          # boards have 64 KB RAM, too little headroom for SaveMeshcore filters.
+          # Newline-separated env names that are not released. These are the
+          # 64 KB RAM STM32WL boards, too little headroom for SaveMeshcore filters.
           EXCLUDED_REPEATER_TARGETS: |
             wio-e5_repeater
             wio-e5-mini_repeater
+            LilyGo_T3_STM32_repeater
+            RAK_3x72_repeater
+            Tiny_Relay_repeater
+            nucleo_wl55jc_repeater
         run: |
           set -euo pipefail
           targets=$(bash build.sh get-repeater-firmwares-to-build \
