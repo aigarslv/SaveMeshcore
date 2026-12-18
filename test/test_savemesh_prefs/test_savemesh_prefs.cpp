@@ -243,6 +243,43 @@ TEST(FloodMaxAdvert, FailedNodePrefsSaveRetriesNextBoot) {
   EXPECT_TRUE(q.floodMaxAdvertPending());
 }
 
+TEST(FloodMaxAdvert, RaisedVersionKeepsOperatorValue) {
+  // Saved by a build whose FILTER_PREFS_VERSION was already past the step (here 3), operator chose 8.
+  MockFS fs;
+  fs.files[FILTER_PREFS_FILE] = "{f_1byte:1,f_data:1,f_public:0,f_ver:4}";
+  FilterPrefs p;
+  uint8_t v = 8;
+  bool saved = false;
+  EXPECT_EQ(bootAdvert(fs, p, v, &saved), 8);
+  EXPECT_FALSE(saved);
+  EXPECT_EQ(p.version, 4);
+  // A file at exactly 3 also keeps 8.
+  fs.files[FILTER_PREFS_FILE] = "{f_1byte:1,f_data:1,f_public:0,f_ver:3}";
+  FilterPrefs q;
+  EXPECT_EQ(bootAdvert(fs, q, v), 8);
+}
+
+TEST(FloodMaxAdvert, FinishNeverLowersVersion) {
+  MockFS fs;
+  FilterPrefs p;
+  p.begin(&fs);
+  p.version = 5;
+  ASSERT_TRUE(p.finishFloodMaxAdvert(&fs));
+  EXPECT_EQ(p.version, 5);
+  FilterPrefs q;
+  q.begin(&fs);
+  EXPECT_EQ(q.version, 5);
+}
+
+TEST(FloodMaxAdvert, StepsUseTheirOwnFixedVersion) {
+  // A future step 4 must not make the version 3 step pending again.
+  EXPECT_TRUE(FilterPrefs::stepPending(2, FILTER_PREFS_V_FLOOD_MAX_ADVERT));
+  EXPECT_FALSE(FilterPrefs::stepPending(3, FILTER_PREFS_V_FLOOD_MAX_ADVERT));
+  EXPECT_FALSE(FilterPrefs::stepPending(4, FILTER_PREFS_V_FLOOD_MAX_ADVERT));
+  EXPECT_TRUE(FilterPrefs::stepPending(3, 4));
+  EXPECT_FALSE(FilterPrefs::stepPending(4, 4));
+}
+
 int main(int argc, char** argv) {
   ::testing::InitGoogleTest(&argc, argv);
   return RUN_ALL_TESTS();

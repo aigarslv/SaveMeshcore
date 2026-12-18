@@ -15,14 +15,18 @@
 #define FILTER_PREFS_FILE  "/savemesh_prefs"
 #define FILTER_PREFS_TMP   "/savemesh_prefs.tmp"   // new content is written here, then renamed over the main file
 
-// Bump when a firmware update must force a filter default once. Devices whose
-// saved f_ver is lower get filter_1byte=1 on the next boot; later boots keep
-// whatever the operator chose.
+// Each one-time step compares the saved f_ver against its own FIXED version
+// number, never against FILTER_PREFS_VERSION, so raising the latest version
+// does not re-run older steps and reset operator choices. To force a new
+// default once: bump FILTER_PREFS_VERSION and add a new step with its own
+// fixed number.
 //
-// Version 3 adds a one-time node-pref step: flood.max.advert is capped at
-// FLOOD_MAX_ADVERT_DEFAULT (lower-only). It needs the node prefs, so begin()
-// only migrates up to version 2 and MyMesh finishes the step to version 3.
+// Version 2: filter_1byte is forced on once (fixed 2 in begin()).
+// Version 3: flood.max.advert is capped at FLOOD_MAX_ADVERT_DEFAULT once
+// (lower-only). It needs the node prefs, so begin() only migrates up to
+// version 2 and MyMesh finishes the step to version 3.
 #define FILTER_PREFS_VERSION  3
+#define FILTER_PREFS_V_FLOOD_MAX_ADVERT  3
 #define FLOOD_MAX_ADVERT_DEFAULT  3
 
 class FilterPrefs : public ConfigSerializer {
@@ -46,7 +50,10 @@ public:
   bool save(FILESYSTEM* fs);
 
   // True until the one-time flood.max.advert step has been recorded (f_ver 3).
-  bool floodMaxAdvertPending() const { return version < FILTER_PREFS_VERSION; }
+  bool floodMaxAdvertPending() const { return stepPending(version, FILTER_PREFS_V_FLOOD_MAX_ADVERT); }
+
+  // A one-time step introduced at step_version still has to run.
+  static bool stepPending(uint8_t saved_version, uint8_t step_version) { return saved_version < step_version; }
 
   // Lower-only: values above the default become the default, 0..default are kept.
   static uint8_t migrateFloodMaxAdvert(uint8_t current) {
@@ -55,7 +62,7 @@ public:
 
   // Records the step as done. Call only after the node prefs were saved.
   bool finishFloodMaxAdvert(FILESYSTEM* fs) {
-    version = FILTER_PREFS_VERSION;
+    if (version < FILTER_PREFS_V_FLOOD_MAX_ADVERT) version = FILTER_PREFS_V_FLOOD_MAX_ADVERT;   // never lowers a newer version
     return save(fs);
   }
 
