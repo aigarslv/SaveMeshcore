@@ -13,6 +13,7 @@
 #include <helpers/ConfigSerializer.h>
 
 #define FILTER_PREFS_FILE  "/savemesh_prefs"
+#define FILTER_PREFS_TMP   "/savemesh_prefs.tmp"   // new content is written here, then renamed over the main file
 
 // Bump when a firmware update must force a filter default once. Devices whose
 // saved f_ver is lower get filter_1byte=1 on the next boot; later boots keep
@@ -34,9 +35,14 @@ public:
   bool flowCommand(FILESYSTEM* fs, savemesh::RequestFlow& table, const char* command, char* reply);
   uint8_t version = 0;        // saved as f_ver, not visible in the CLI; missing = 0
 
-  // Loads FILTER_PREFS_FILE. If it does not exist yet, imports the values an
-  // earlier SaveMeshcore build kept in /prefs.json, then writes the new file.
+  // Loads FILTER_PREFS_FILE. If it is missing or damaged but a complete
+  // FILTER_PREFS_TMP exists (an interrupted save), recovers from that file. If
+  // neither exists yet, imports the values an earlier SaveMeshcore build kept in
+  // /prefs.json, then writes the new file.
   void begin(FILESYSTEM* fs);
+
+  // Writes FILTER_PREFS_TMP, checks it, then replaces FILTER_PREFS_FILE. A
+  // failure before the replace leaves the old file untouched.
   bool save(FILESYSTEM* fs);
 
   // True until the one-time flood.max.advert step has been recorded (f_ver 3).
@@ -70,5 +76,8 @@ protected:
 
 private:
   bool loadFile(FILESYSTEM* fs, const char* filename, ConfigSerializer& target);
+  bool loadComplete(FILESYSTEM* fs, const char* filename);   // non-empty and parses
+  bool sameValues(const FilterPrefs& other) const;
+  static bool replaceMain(FILESYSTEM* fs);
   void sanitise();
 };

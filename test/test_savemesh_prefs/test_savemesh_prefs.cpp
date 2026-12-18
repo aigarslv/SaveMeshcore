@@ -427,3 +427,180 @@ TEST(RequestFlow, Capacity) {
   p.payload[0]=0;
   EXPECT_TRUE(f.allow(&p,c,501));
 }
+
+// Transactional save: a failed or interrupted save must never lose the
+// previous settings on disk.
+
+static const char* kTmp = FILTER_PREFS_TMP;
+
+static const char* kUserFile =
+    "{f_1byte:1,f_data:1,f_public:1,f_ver:3,f_adv:72,fl_on:0,fl_auto:1,fl_rb:3,fl_rs:60,fl_ab:4,fl_as:150}";
+
+static void expectUserConfig(MockFS& fs) {
+  FilterPrefs q;
+  q.begin(&fs);   // simulated reboot
+  EXPECT_EQ(q.filter_public, 1);
+  EXPECT_EQ(q.flow.enabled, 0);
+  EXPECT_EQ(q.advert_hours, 72);
+  EXPECT_EQ(q.version, 3);
+  EXPECT_FALSE(q.floodMaxAdvertPending());
+}
+
+TEST(TransactionalSave, FailedWriteDuringFlowCommandKeepsConfigAfterReboot) {
+  // filter public on, filter flow off, filter advert 72, each saved.
+  MockFS fs;
+  FilterPrefs prefs;
+  uint8_t flood_max_advert = 8;
+  bootAdvert(fs, prefs, flood_max_advert);
+  savemesh::RequestFlow table;
+  char out[96];
+  prefs.filter_public = 1;
+  ASSERT_TRUE(prefs.save(&fs));
+  ASSERT_TRUE(prefs.flowCommand(&fs, table, "filter flow off", out));
+  ASSERT_STREQ(out, "OK");
+  prefs.advert_hours = 72;
+  ASSERT_TRUE(prefs.save(&fs));
+  ASSERT_EQ(fs.files[FILTER_PREFS_FILE], kUserFile);
+  fs.fail_writes = true;
+  ASSERT_TRUE(prefs.flowCommand(&fs, table, "filter flow on", out));
+  EXPECT_STREQ(out, "Error - could not save filter settings");
+  EXPECT_EQ(prefs.flow.enabled, 0);
+  fs.fail_writes = false;
+  EXPECT_EQ(fs.files[FILTER_PREFS_FILE], kUserFile);
+  EXPECT_FALSE(fs.exists(kTmp));
+  expectUserConfig(fs);
+}
+
+TEST(TransactionalSave, PartialWriteAndOpenFailureKeepOldFile) {
+  for (int mode = 0; mode < 2; mode++) {
+    MockFS fs;
+    fs.files[FILTER_PREFS_FILE] = kUserFile;
+    FilterPrefs p;
+    p.begin(&fs);
+    p.flow.enabled = 1;
+    if (mode == 0) fs.write_budget = 20;
+    if (mode == 1) fs.fail_open = true;
+    EXPECT_FALSE(p.save(&fs)) << mode;
+    fs.write_budget = -1;
+    fs.fail_open = false;
+    EXPECT_EQ(fs.files[FILTER_PREFS_FILE], kUserFile) << mode;
+    EXPECT_FALSE(fs.exists(kTmp)) << mode;
+    expectUserConfig(fs);
+  }
+}
+
+TEST(TransactionalSave, RenameFailureNeverLosesSettings) {
+  // Every rename fails, so the fallback removes the main file and cannot
+  // restore it. The complete tmp file survives and the next boot recovers it:
+  // settings are never reset, though save() reported an error.
+  MockFS fs;
+  fs.files[FILTER_PREFS_FILE] = kUserFile;
+  FilterPrefs p;
+  p.begin(&fs);
+  p.flow.enabled = 1;
+  fs.fail_rename = true;
+  EXPECT_FALSE(p.save(&fs));
+  fs.fail_rename = false;
+  FilterPrefs q;
+  q.begin(&fs);
+  EXPECT_EQ(q.flow.enabled, 1);
+  EXPECT_EQ(q.filter_public, 1);
+  EXPECT_EQ(q.advert_hours, 72);
+  EXPECT_EQ(q.version, 3);
+}
+
+TEST(TransactionalSave, SuccessfulSaveLeavesNoTmp) {
+  MockFS fs;
+  fs.files[FILTER_PREFS_FILE] = kUserFile;
+  FilterPrefs p;
+  p.begin(&fs);
+  p.flow.enabled = 1;
+  ASSERT_TRUE(p.save(&fs));
+  EXPECT_FALSE(fs.exists(kTmp));
+  FilterPrefs q;
+  q.begin(&fs);
+  EXPECT_EQ(q.flow.enabled, 1);
+  EXPECT_EQ(q.advert_hours, 72);
+}
+
+TEST(TransactionalSave, RenameThatCannotOverwriteFallsBackToRemove) {
+  MockFS fs;
+  fs.files[FILTER_PREFS_FILE] = kUserFile;
+  fs.rename_fails_on_existing = true;
+  FilterPrefs p;
+  p.begin(&fs);
+  p.flow.enabled = 1;
+  ASSERT_TRUE(p.save(&fs));
+  EXPECT_FALSE(fs.exists(kTmp));
+  FilterPrefs q;
+  q.begin(&fs);
+  EXPECT_EQ(q.flow.enabled, 1);
+  EXPECT_EQ(q.filter_public, 1);
+}
+
+TEST(TransactionalSave, PowerLossBetweenRemoveAndRenameRecoversFromTmp) {
+  MockFS fs;
+  fs.files[FILTER_PREFS_FILE] = kUserFile;
+  fs.rename_fails_on_existing = true;
+  fs.crash_after_remove = FILTER_PREFS_FILE;
+  FilterPrefs p;
+  p.begin(&fs);
+  p.flow.enabled = 1;
+  p.advert_hours = 48;
+  EXPECT_FALSE(p.save(&fs));
+  ASSERT_TRUE(fs.dead);
+  fs.dead = false;   // power returns
+  fs.crash_after_remove.clear();
+  EXPECT_FALSE(fs.exists(FILTER_PREFS_FILE));
+  ASSERT_TRUE(fs.exists(kTmp));
+
+  FilterPrefs q;
+  q.begin(&fs);
+  EXPECT_EQ(q.flow.enabled, 1);
+  EXPECT_EQ(q.advert_hours, 48);
+  EXPECT_EQ(q.filter_public, 1);
+  EXPECT_EQ(q.version, 3);
+  EXPECT_FALSE(q.floodMaxAdvertPending());
+  EXPECT_TRUE(fs.exists(FILTER_PREFS_FILE));
+  EXPECT_FALSE(fs.exists(kTmp));
+}
+
+TEST(TransactionalSave, RecoversWhenMainIsEmptyOrCorrupt) {
+  for (const char* damaged : {"", "{f_1byte:1,f_da"}) {
+    MockFS fs;
+    fs.files[FILTER_PREFS_FILE] = damaged;
+    fs.files[kTmp] = kUserFile;
+    FilterPrefs q;
+    q.begin(&fs);
+    EXPECT_EQ(q.filter_public, 1);
+    EXPECT_EQ(q.advert_hours, 72);
+    EXPECT_EQ(fs.files[FILTER_PREFS_FILE], kUserFile);
+    EXPECT_FALSE(fs.exists(kTmp));
+  }
+}
+
+TEST(TransactionalSave, StaleTmpWithValidMainIsIgnoredAndRemoved) {
+  MockFS fs;
+  fs.files[FILTER_PREFS_FILE] = kUserFile;
+  fs.files[kTmp] = "{f_1byte:0,f_data:0,f_public:0,f_ver:3,f_adv:24}";
+  expectUserConfig(fs);
+  EXPECT_FALSE(fs.exists(kTmp));
+  EXPECT_EQ(fs.files[FILTER_PREFS_FILE], kUserFile);
+}
+
+TEST(TransactionalSave, CorruptTmpWithValidMainKeepsMain) {
+  for (const char* bad : {"", "{f_1byte:0,f_da", "garbage"}) {
+    MockFS fs;
+    fs.files[FILTER_PREFS_FILE] = kUserFile;
+    fs.files[kTmp] = bad;
+    expectUserConfig(fs);
+    EXPECT_FALSE(fs.exists(kTmp));
+    EXPECT_EQ(fs.files[FILTER_PREFS_FILE], kUserFile);
+  }
+}
+
+TEST(TransactionalSave, ValidTmpDeviceIsNeverFresh) {
+  MockFS fs;
+  fs.files[kTmp] = kUserFile;   // main never written or lost
+  expectUserConfig(fs);
+}

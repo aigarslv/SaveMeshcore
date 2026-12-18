@@ -41,6 +41,39 @@ bool FilterPrefs::loadFile(FILESYSTEM* fs, const char* filename, ConfigSerialize
   return ok;
 }
 
+// Like loadFile, but an empty file does not count: a truncated save leaves one.
+bool FilterPrefs::loadComplete(FILESYSTEM* fs, const char* filename) {
+  if (!fs->exists(filename)) return false;
+#if defined(RP2040_PLATFORM)
+  auto file = fs->open(filename, "r");
+#else
+  auto file = fs->open(filename);
+#endif
+  if (!file) return false;
+  bool ok = file.available() > 0 && loadSerial(file);
+  file.close();
+  return ok;
+}
+
+bool FilterPrefs::sameValues(const FilterPrefs& o) const {
+  return filter_1byte == o.filter_1byte && filter_data == o.filter_data &&
+         filter_public == o.filter_public && advert_hours == o.advert_hours &&
+         version == o.version && flow.enabled == o.flow.enabled &&
+         flow.automatic == o.flow.automatic && flow.reqBurst == o.flow.reqBurst &&
+         flow.reqSeconds == o.flow.reqSeconds && flow.anonBurst == o.flow.anonBurst &&
+         flow.anonSeconds == o.flow.anonSeconds;
+}
+
+// Moves the finished tmp file over the main file. rename() replaces atomically
+// on LittleFS. Where it cannot overwrite (some ESP32 backends), the main file is
+// removed first; a power loss in that short window leaves only the tmp file,
+// which begin() recovers.
+bool FilterPrefs::replaceMain(FILESYSTEM* fs) {
+  if (fs->rename(FILTER_PREFS_TMP, FILTER_PREFS_FILE)) return true;
+  fs->remove(FILTER_PREFS_FILE);
+  return fs->rename(FILTER_PREFS_TMP, FILTER_PREFS_FILE);
+}
+
 void FilterPrefs::sanitise() {
   flow.enabled = !!flow.enabled;
   flow.automatic = !!flow.automatic;
@@ -54,7 +87,23 @@ void FilterPrefs::sanitise() {
 }
 
 void FilterPrefs::begin(FILESYSTEM* fs) {
-  if (loadFile(fs, FILTER_PREFS_FILE, *this)) {
+  // An interrupted save can leave a tmp file. A valid main file wins and the
+  // tmp is stale. Otherwise a complete tmp is the newest settings: use it and
+  // move it into place, so the device is never treated as a fresh install.
+  bool recovered = false;
+  if (fs->exists(FILTER_PREFS_TMP)) {
+    FilterPrefs scratch;
+    if (scratch.loadComplete(fs, FILTER_PREFS_FILE)) {
+      fs->remove(FILTER_PREFS_TMP);
+    } else if (loadComplete(fs, FILTER_PREFS_TMP)) {
+      recovered = true;
+      replaceMain(fs);   // on failure the tmp stays and is recovered again next boot
+    } else {
+      fs->remove(FILTER_PREFS_TMP);
+    }
+  }
+
+  if (recovered || loadFile(fs, FILTER_PREFS_FILE, *this)) {
     sanitise();
     if (version < 2) {
       filter_1byte = 1;
@@ -75,18 +124,25 @@ void FilterPrefs::begin(FILESYSTEM* fs) {
 }
 
 bool FilterPrefs::save(FILESYSTEM* fs) {
+  fs->remove(FILTER_PREFS_TMP);   // stale leftover, if any
 #if defined(NRF52_PLATFORM) || defined(STM32_PLATFORM)
-  fs->remove(FILTER_PREFS_FILE);
-  auto file = fs->open(FILTER_PREFS_FILE, FILE_O_WRITE);
+  auto file = fs->open(FILTER_PREFS_TMP, FILE_O_WRITE);
 #elif defined(RP2040_PLATFORM)
-  auto file = fs->open(FILTER_PREFS_FILE, "w");
+  auto file = fs->open(FILTER_PREFS_TMP, "w");
 #else
-  auto file = fs->open(FILTER_PREFS_FILE, "w", true);
+  auto file = fs->open(FILTER_PREFS_TMP, "w", true);
 #endif
   if (!file) return false;
   bool ok = saveSerial(file);
   file.close();
-  return ok;
+
+  // The tmp file must read back complete and equal before it replaces anything.
+  FilterPrefs check;
+  if (!ok || !check.loadComplete(fs, FILTER_PREFS_TMP) || !sameValues(check)) {
+    fs->remove(FILTER_PREFS_TMP);
+    return false;
+  }
+  return replaceMain(fs);
 }
 
 
