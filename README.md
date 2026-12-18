@@ -46,6 +46,8 @@ The full SaveMeshcore command reference is in [docs/savemeshcore_cli.md](./docs/
 | `filter public off` | | Disables the Public channel filter. |
 | `filter public` | | Shows whether the Public channel filter is on or off. |
 
+**1-byte filter and login:** A 1-byte client can log in to this repeater only if its login arrives as a zero-hop direct packet, meaning the client already has a known direct path to it. A client with no known path sends the login as a flood (`src/helpers/BaseChatMesh.cpp:642-645`). That flood is now dropped on receipt, before authentication, so a first login from a default-configured (1-byte) client fails even as a neighbour and gets no reply. 2-byte and 3-byte clients are unaffected. The same drop stops the repeater updating its own neighbour and contact view from 1-byte flood adverts. The packet is dropped before local processing because the repeater answers a flood request with a flood reply using the request's hash size, and its own originated floods do not pass through the forwarding check; dropping on receive avoids that reply airtime. Direct packets that reach this repeater have hop count 0 and pass. To roll back, use the local serial console: `filter 1byte off` and, if needed, `filter data off`.
+
 ### One-time default: `flood.max.advert`
 
 This is a default, not an enforced setting. On a fresh install and on the first boot after updating, `flood.max.advert` is set to `3` once. The step is lower-only: a stored value above `3` (including the upstream default `8`) becomes `3`, while `0`, `1` and `2` are kept. Afterwards you can change it with `set flood.max.advert <0-64>` over serial or remote admin, and the value persists.

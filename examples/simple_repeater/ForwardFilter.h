@@ -49,4 +49,15 @@ inline bool shouldDropData(const mesh::Packet* packet, bool enabled) {
   return type == PAYLOAD_TYPE_GRP_DATA || type >= 0x0C;
 }
 
+// Receive-side check, run at the top of MyMesh::onRecvPacket before any local
+// processing. The repeater answers a flood request using the request's hash
+// size (sendFloodReply with getPathHashSize()), and floods it originates do not
+// pass through allowPacketForward, so without this a 1-byte flood login or
+// status request makes the repeater send a 1-byte flood reply. A direct packet
+// that reaches its destination has hop count 0 and passes, so direct traffic to
+// this repeater is unaffected. TRACE always passes the 1-byte part.
+inline bool shouldDropOnReceive(const mesh::Packet* packet, bool filter_1byte, bool filter_data) {
+  return shouldDropOneByte(packet, filter_1byte) || shouldDropData(packet, filter_data);
+}
+
 }

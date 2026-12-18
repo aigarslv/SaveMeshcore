@@ -698,6 +698,11 @@ uint32_t MyMesh::getDirectRetransmitDelay(const mesh::Packet *packet) {
 }
 
 mesh::DispatcherAction MyMesh::onRecvPacket(mesh::Packet* pkt) {
+  // Drop before local processing, so a 1-byte flood request gets no flood reply
+  // (replies reuse the request's hash size and skip allowPacketForward).
+  if (savemesh::shouldDropOnReceive(pkt, _filter_prefs.filter_1byte, _filter_prefs.filter_data)) {
+    return ACTION_RELEASE;
+  }
   if (pkt->getRouteType() == ROUTE_TYPE_TRANSPORT_FLOOD) {
     recv_pkt_region = region_map.findMatch(pkt, REGION_DENY_FLOOD);
   } else if (pkt->getRouteType() == ROUTE_TYPE_FLOOD) {

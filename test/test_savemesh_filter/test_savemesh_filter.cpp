@@ -326,6 +326,43 @@ TEST(CliParse, MatchesValueRequiresWholeWord) {
   EXPECT_FALSE(savemesh::matchesValue("", "strict"));
 }
 
+TEST(SaveMeshFilter, ReceiveAnonReqZeroPathPassesDirectDropsFlood) {
+  for (uint8_t route : {ROUTE_TYPE_DIRECT, ROUTE_TYPE_TRANSPORT_DIRECT}) {
+    Packet p = packet(route, PAYLOAD_TYPE_ANON_REQ, 1, 0);
+    EXPECT_EQ(p.path_len, 0x00);
+    EXPECT_FALSE(savemesh::shouldDropOnReceive(&p, true, true));
+  }
+  for (uint8_t route : {ROUTE_TYPE_FLOOD, ROUTE_TYPE_TRANSPORT_FLOOD}) {
+    Packet p = packet(route, PAYLOAD_TYPE_ANON_REQ, 1, 0);
+    EXPECT_EQ(p.path_len, 0x00);
+    EXPECT_TRUE(savemesh::shouldDropOnReceive(&p, true, true));
+    EXPECT_FALSE(savemesh::shouldDropOnReceive(&p, false, true));
+  }
+}
+
+TEST(SaveMeshFilter, ReceiveMatrix) {
+  for (uint8_t route = 0; route <= ROUTE_TYPE_TRANSPORT_DIRECT; route++) {
+    bool flood = route == ROUTE_TYPE_FLOOD || route == ROUTE_TYPE_TRANSPORT_FLOOD;
+    for (uint8_t size = 1; size <= 3; size++) {
+      for (uint8_t hops : {0, 1, 5}) {
+        for (uint8_t type = 0; type <= 0x0F; type++) {
+          Packet p = packet(route, type, size, hops);
+          bool one = size == 1 && type != PAYLOAD_TYPE_TRACE && (flood || hops > 0);
+          bool data = type == PAYLOAD_TYPE_GRP_DATA || type >= 0x0C;
+          for (bool f1 : {false, true}) {
+            for (bool fd : {false, true}) {
+              bool expect = (f1 && one) || (fd && data);
+              EXPECT_EQ(savemesh::shouldDropOnReceive(&p, f1, fd), expect)
+                  << (int)route << "/" << (int)size << "/" << (int)hops << "/" << (int)type
+                  << "/" << f1 << fd;
+            }
+          }
+        }
+      }
+    }
+  }
+}
+
 int main(int argc, char** argv) {
   ::testing::InitGoogleTest(&argc, argv);
   return RUN_ALL_TESTS();
