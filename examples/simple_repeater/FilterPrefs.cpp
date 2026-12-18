@@ -1,3 +1,4 @@
+#include <stdio.h>
 #include "FilterPrefs.h"
 
 namespace {
@@ -40,18 +41,76 @@ bool FilterPrefs::loadFile(FILESYSTEM* fs, const char* filename, ConfigSerialize
   return ok;
 }
 
+// Like loadFile, but an empty file does not count: a truncated save leaves one.
+bool FilterPrefs::loadComplete(FILESYSTEM* fs, const char* filename) {
+  if (!fs->exists(filename)) return false;
+#if defined(RP2040_PLATFORM)
+  auto file = fs->open(filename, "r");
+#else
+  auto file = fs->open(filename);
+#endif
+  if (!file) return false;
+  bool ok = file.available() > 0 && loadSerial(file);
+  file.close();
+  return ok;
+}
+
+bool FilterPrefs::sameValues(const FilterPrefs& o) const {
+  return filter_1byte == o.filter_1byte && filter_data == o.filter_data &&
+         filter_public == o.filter_public && advert_hours == o.advert_hours &&
+         version == o.version && flow.enabled == o.flow.enabled &&
+         flow.automatic == o.flow.automatic && flow.reqBurst == o.flow.reqBurst &&
+         flow.reqSeconds == o.flow.reqSeconds && flow.anonBurst == o.flow.anonBurst &&
+         flow.anonSeconds == o.flow.anonSeconds &&
+         flow.sweepTargets == o.flow.sweepTargets && flow.sweepMinutes == o.flow.sweepMinutes;
+}
+
+// Moves the finished tmp file over the main file. rename() replaces atomically
+// on LittleFS. Where it cannot overwrite (some ESP32 backends), the main file is
+// removed first; a power loss in that short window leaves only the tmp file,
+// which begin() recovers.
+bool FilterPrefs::replaceMain(FILESYSTEM* fs) {
+  if (fs->rename(FILTER_PREFS_TMP, FILTER_PREFS_FILE)) return true;
+  fs->remove(FILTER_PREFS_FILE);
+  return fs->rename(FILTER_PREFS_TMP, FILTER_PREFS_FILE);
+}
+
 void FilterPrefs::sanitise() {
+  flow.enabled = !!flow.enabled;
+  flow.automatic = !!flow.automatic;
+  if (!flow.reqSeconds || flow.reqSeconds > 3600) flow.reqSeconds = 60;
+  if (!flow.anonSeconds || flow.anonSeconds > 3600) flow.anonSeconds = 150;
+  if (flow.sweepTargets > 16) flow.sweepTargets = 10;
+  if (!flow.sweepMinutes || flow.sweepMinutes > 1440) flow.sweepMinutes = 60;
+  if (advert_hours != 0 && (advert_hours < 23 || advert_hours > 254))
+    advert_hours = savemesh::AdvertBloom::DefaultHours;
   filter_1byte = filter_1byte ? 1 : 0;
   filter_data = filter_data ? 1 : 0;
   filter_public = filter_public ? 1 : 0;
 }
 
 void FilterPrefs::begin(FILESYSTEM* fs) {
-  if (loadFile(fs, FILTER_PREFS_FILE, *this)) {
+  // An interrupted save can leave a tmp file. A valid main file wins and the
+  // tmp is stale. Otherwise a complete tmp is the newest settings: use it and
+  // move it into place, so the device is never treated as a fresh install.
+  bool recovered = false;
+  if (fs->exists(FILTER_PREFS_TMP)) {
+    FilterPrefs scratch;
+    if (scratch.loadComplete(fs, FILTER_PREFS_FILE)) {
+      fs->remove(FILTER_PREFS_TMP);
+    } else if (loadComplete(fs, FILTER_PREFS_TMP)) {
+      recovered = true;
+      replaceMain(fs);   // on failure the tmp stays and is recovered again next boot
+    } else {
+      fs->remove(FILTER_PREFS_TMP);
+    }
+  }
+
+  if (recovered || loadFile(fs, FILTER_PREFS_FILE, *this)) {
     sanitise();
-    if (version < FILTER_PREFS_VERSION) {
+    if (version < 2) {
       filter_1byte = 1;
-      version = FILTER_PREFS_VERSION;
+      version = 2;
       save(fs);
     }
     return;
@@ -63,21 +122,98 @@ void FilterPrefs::begin(FILESYSTEM* fs) {
   loadFile(fs, "/prefs.json", legacy);
   sanitise();
   filter_1byte = 1;   // forced on once after an update; 'filter 1byte off' persists from now on
-  version = FILTER_PREFS_VERSION;
+  version = 2;   // MyMesh completes the version 3 step after the node prefs are saved
   save(fs);
 }
 
 bool FilterPrefs::save(FILESYSTEM* fs) {
+  fs->remove(FILTER_PREFS_TMP);   // stale leftover, if any
 #if defined(NRF52_PLATFORM) || defined(STM32_PLATFORM)
-  fs->remove(FILTER_PREFS_FILE);
-  auto file = fs->open(FILTER_PREFS_FILE, FILE_O_WRITE);
+  auto file = fs->open(FILTER_PREFS_TMP, FILE_O_WRITE);
 #elif defined(RP2040_PLATFORM)
-  auto file = fs->open(FILTER_PREFS_FILE, "w");
+  auto file = fs->open(FILTER_PREFS_TMP, "w");
 #else
-  auto file = fs->open(FILTER_PREFS_FILE, "w", true);
+  auto file = fs->open(FILTER_PREFS_TMP, "w", true);
 #endif
   if (!file) return false;
   bool ok = saveSerial(file);
   file.close();
-  return ok;
+
+  // The tmp file must read back complete and equal before it replaces anything.
+  FilterPrefs check;
+  if (!ok || !check.loadComplete(fs, FILTER_PREFS_TMP) || !sameValues(check)) {
+    fs->remove(FILTER_PREFS_TMP);
+    return false;
+  }
+  return replaceMain(fs);
+}
+
+
+void FilterPrefs::formatSweep(char* out, size_t size) const {
+  if (!flow.sweepTargets) snprintf(out, size, "off");
+  else snprintf(out, size, "%u/%um", (unsigned)flow.sweepTargets, (unsigned)flow.sweepMinutes);
+}
+
+bool FilterPrefs::flowCommand(FILESYSTEM* fs, savemesh::RequestFlow& table,
+                              const char* command, char* reply) {
+  const char* arg;
+  using savemesh::matchCommand;
+  const bool automatic = matchCommand(command, "filter autoflow", &arg);
+  if (!automatic && !matchCommand(command, "filter flow", &arg)) return false;
+
+  if (!*arg) {
+    if (automatic) sprintf(reply, "> autoflow %s", flow.automatic ? "on" : "off");
+    else {
+      char sweep[16];
+      formatSweep(sweep, sizeof(sweep));
+      sprintf(reply, "> flow %s, autoflow %s, req %u/%u, anon %u/%u, sweep %s",
+              flow.enabled ? "on" : "off", flow.automatic ? "on" : "off",
+              (unsigned)flow.reqBurst, (unsigned)flow.reqSeconds,
+              (unsigned)flow.anonBurst, (unsigned)flow.anonSeconds, sweep);
+    }
+    return true;
+  }
+  const savemesh::FlowSettings saved = flow;
+  const char* params;
+  const bool anon = !automatic && matchCommand(arg, "anon", &params);
+  if (!automatic && matchCommand(arg, "sweep", &params)) {
+    if (!*params) {
+      char sweep[16];
+      formatSweep(sweep, sizeof(sweep));
+      sprintf(reply, "> sweep %s", sweep);
+      return true;
+    }
+    if (!flow.setSweep(params)) {
+      strcpy(reply, "Error - targets 0-16 and minutes 1-1440, or off");
+      return true;
+    }
+  } else if (anon || (!automatic && matchCommand(arg, "req", &params))) {
+    if (!*params) {
+      sprintf(reply, "> %s %u %u", anon ? "anon" : "req",
+              (unsigned)(anon ? flow.anonBurst : flow.reqBurst),
+              (unsigned)(anon ? flow.anonSeconds : flow.reqSeconds));
+      return true;
+    }
+    if (!flow.setRate(anon, params)) {
+      strcpy(reply, "Error - burst 0-255 and seconds 1-3600");
+      return true;
+    }
+  } else if (!savemesh::parseOnOff(arg, automatic ? &flow.automatic : &flow.enabled)) {
+    strcpy(reply, "Error - use on or off");
+    return true;
+  }
+
+  if (saved.enabled != flow.enabled || saved.automatic != flow.automatic ||
+      saved.reqBurst != flow.reqBurst || saved.reqSeconds != flow.reqSeconds ||
+      saved.anonBurst != flow.anonBurst || saved.anonSeconds != flow.anonSeconds ||
+      saved.sweepTargets != flow.sweepTargets || saved.sweepMinutes != flow.sweepMinutes) {
+    if (!save(fs)) {
+      flow = saved;
+      strcpy(reply, "Error - could not save filter settings");
+      return true;
+    }
+    table.clear();
+  }
+  strcpy(reply, "OK");
+  return true;
 }

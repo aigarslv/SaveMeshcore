@@ -543,6 +543,8 @@ bool MyMesh::isLooped(const mesh::Packet* packet, const uint8_t max_counters[]) 
 }
 
 void MyMesh::sendFloodReply(mesh::Packet* packet, unsigned long delay_millis, uint8_t path_hash_size) {
+  // A zero-hop direct request reads as 1-byte, so never reply with a smaller size than our own.
+  path_hash_size = savemesh::replyHashSize(path_hash_size, _prefs.path_hash_mode);
   TransportKey req_scope;
   bool is_wildcard = recv_pkt_region != NULL && recv_pkt_region->isWildcard();
   bool req_scope_known = recv_pkt_region != NULL && !is_wildcard
@@ -588,7 +590,7 @@ bool MyMesh::allowPacketForward(const mesh::Packet *packet) {
     }
   }
   if (savemesh::shouldDropOneByte(packet, _filter_prefs.filter_1byte)) {
-    MESH_DEBUG_PRINTLN("allowPacketForward: 1-byte path hash flood packet filtered");
+    MESH_DEBUG_PRINTLN("allowPacketForward: 1-byte path hash packet filtered");
     return false;
   }
   if (savemesh::shouldDropData(packet, _filter_prefs.filter_data)) {
@@ -599,7 +601,18 @@ bool MyMesh::allowPacketForward(const mesh::Packet *packet) {
     MESH_DEBUG_PRINTLN("allowPacketForward: Public channel packet filtered");
     return false;
   }
-  return true;
+  // Last forwarding gate. Local reception and self-originated adverts
+  // do not spend a forwarding allowance.
+  if (packet->isRouteFlood() && packet->getPayloadType() == PAYLOAD_TYPE_ADVERT) {
+    static_assert(PUB_KEY_SIZE == 32, "Review advert key format");
+    if (packet->payload_len < PUB_KEY_SIZE + 4 + SIGNATURE_SIZE) return false;
+    if (_filter_prefs.advert_hours == 0 || !_advert_bloom.active()) return true;   // interval off or no table
+    return _advert_bloom.admit(packet->payload, self_id.pub_key,
+                               _filter_prefs.advert_hours, millis());
+  }
+  static_assert(PAYLOAD_TYPE_REQ == 0 && PAYLOAD_TYPE_ANON_REQ == 7,
+                "Review request flow identifiers");
+  return _request_flow.allow(packet, _filter_prefs.flow, millis());
 }
 
 const char *MyMesh::getLogDateTime() {
@@ -698,6 +711,11 @@ uint32_t MyMesh::getDirectRetransmitDelay(const mesh::Packet *packet) {
 }
 
 mesh::DispatcherAction MyMesh::onRecvPacket(mesh::Packet* pkt) {
+  // Drop before local processing, so a 1-byte flood request gets no flood reply
+  // (replies reuse the request's hash size and skip allowPacketForward).
+  if (savemesh::shouldDropOnReceive(pkt, _filter_prefs.filter_1byte, _filter_prefs.filter_data)) {
+    return ACTION_RELEASE;
+  }
   if (pkt->getRouteType() == ROUTE_TYPE_TRANSPORT_FLOOD) {
     recv_pkt_region = region_map.findMatch(pkt, REGION_DENY_FLOOD);
   } else if (pkt->getRouteType() == ROUTE_TYPE_FLOOD) {
@@ -1057,6 +1075,7 @@ MyMesh::MyMesh(mesh::MainBoard &board, mesh::Radio &radio, mesh::MillisecondCloc
   _prefs.flood_advert_interval = 47; // 47 hours
   _prefs.flood_max = 64;
   _prefs.flood_max_unscoped = 64;
+  // stock default; SaveMeshcore lowers it to 3 once after install or update (see floodMaxAdvertPending)
   _prefs.flood_max_advert = 8;
   _prefs.interference_threshold = 0; // disabled
   _prefs.cad_enabled = 0;            // hardware CAD before TX (off by default; 'set cad on')
@@ -1101,6 +1120,14 @@ void MyMesh::begin(FILESYSTEM *fs) {
   _cli.loadPrefs(_fs);
   repairRepeaterPrefs();
   _filter_prefs.begin(_fs);
+  if (_filter_prefs.advert_hours != 0 && !_advert_bloom.allocate(millis())) {
+    MESH_DEBUG_PRINTLN("filter advert: no memory for the advert table, interval disabled");
+  }
+  if (_filter_prefs.floodMaxAdvertPending()) {   // one-time default, the operator can change it later
+    _prefs.flood_max_advert = FilterPrefs::migrateFloodMaxAdvert(_prefs.flood_max_advert);
+    // Record the step only after the node prefs are saved, so a failed save retries next boot.
+    if (_cli.savePrefs(_fs)) _filter_prefs.finishFloodMaxAdvert(_fs);
+  }
   acl.load(_fs, self_id);
   // TODO: key_store.begin();
   region_map.load(_fs);
@@ -1434,6 +1461,7 @@ void MyMesh::handleFilterCommand(const char* name, const char* arg, uint8_t& set
 }
 
 void MyMesh::handleCommand(uint32_t sender_timestamp, char *command, char *reply) {
+  const char* advert_arg;
   if (region_load_active) {
     if (StrHelper::isBlank(command)) {  // empty/blank line, signal to terminate 'load' operation
       region_map = temp_map;  // copy over the temp instance as new current map
@@ -1478,6 +1506,8 @@ void MyMesh::handleCommand(uint32_t sender_timestamp, char *command, char *reply
 
   if (handleProtectedPrefsCommand(sender_timestamp, command, reply)) return;
 
+  if (_filter_prefs.flowCommand(_fs, _request_flow, command, reply)) return;
+
   // handle ACL related commands
   if (memcmp(command, "setperm ", 8) == 0) {   // format:  setperm {pubkey-hex} {permissions-int8}
     char* hex = &command[8];
@@ -1513,10 +1543,42 @@ void MyMesh::handleCommand(uint32_t sender_timestamp, char *command, char *reply
     }
     reply[0] = 0;
   } else if (memcmp(command, "filter", 6) == 0 && StrHelper::isBlank(&command[6])) {
-    sprintf(reply, "> 1byte %s, data %s, public %s",
+    char advert_text[24];
+    formatAdvertSetting(advert_text, sizeof(advert_text), "%uh");
+    char sweep_text[16];
+    _filter_prefs.formatSweep(sweep_text, sizeof(sweep_text));
+    sprintf(reply, "> 1byte %s, data %s, public %s, advert %s, flow %s, autoflow %s, sweep %s",
             _filter_prefs.filter_1byte ? "on" : "off",
             _filter_prefs.filter_data ? "on" : "off",
-            _filter_prefs.filter_public ? "on" : "off");
+            _filter_prefs.filter_public ? "on" : "off",
+            advert_text,
+            _filter_prefs.flow.enabled ? "on" : "off",
+            _filter_prefs.flow.automatic ? "on" : "off",
+            sweep_text);
+  } else if (matchCommand(command, "filter advert", &advert_arg)) {
+    uint16_t hours;
+    if (!*advert_arg) {
+      char advert_text[24];
+      formatAdvertSetting(advert_text, sizeof(advert_text), "%u");
+      sprintf(reply, "> filter advert %s", advert_text);
+    } else if (!savemesh::AdvertBloom::parseHours(advert_arg, &hours)) {
+      strcpy(reply, "Error: filter advert requires 0, off or 23-254");
+    } else {
+      const uint8_t previous = _filter_prefs.advert_hours;
+      _filter_prefs.advert_hours = (uint8_t)hours;
+      if (previous != hours && !_filter_prefs.save(_fs)) {
+        _filter_prefs.advert_hours = previous;
+        strcpy(reply, "Error - could not save filter settings");
+      } else if (hours == 0) {
+        _advert_bloom.release();   // stop using the table first, then free it
+        strcpy(reply, "OK - filter advert off");
+      } else if (_advert_bloom.active()) {
+        sprintf(reply, "OK - filter advert %u", (unsigned)hours);
+      } else {
+        // No runtime allocation: the table is created in begin() after a reboot.
+        sprintf(reply, "OK - filter advert %u (takes effect after reboot)", (unsigned)hours);
+      }
+    }
   } else if (memcmp(command, "filter 1byte", 12) == 0 && (command[12] == 0 || command[12] == ' ')) {
     handleFilterCommand("1byte", &command[12], _filter_prefs.filter_1byte, reply);
   } else if (memcmp(command, "filter data", 11) == 0 && (command[11] == 0 || command[11] == ' ')) {
@@ -1537,7 +1599,19 @@ void MyMesh::handleCommand(uint32_t sender_timestamp, char *command, char *reply
   }
 }
 
+// Writes "off", "<N>h" (fmt "%uh") or "<N>" (fmt "%u"), plus " (reboot)" when a
+// non-zero value is saved but the table is not allocated yet.
+void MyMesh::formatAdvertSetting(char* out, size_t size, const char* fmt) const {
+  if (_filter_prefs.advert_hours == 0) {
+    snprintf(out, size, "off");
+    return;
+  }
+  int n = snprintf(out, size, fmt, (unsigned)_filter_prefs.advert_hours);
+  if (!_advert_bloom.active() && n > 0 && (size_t)n < size) snprintf(out + n, size - n, " (reboot)");
+}
+
 void MyMesh::loop() {
+  if (_advert_bloom.active()) _advert_bloom.tick(millis());
 #ifdef WITH_BRIDGE
   bridge.loop();
 #endif

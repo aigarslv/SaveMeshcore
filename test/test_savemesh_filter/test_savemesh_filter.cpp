@@ -14,15 +14,123 @@ static Packet packet(uint8_t route, uint8_t type, uint8_t hash_size = 1, uint8_t
   return p;
 }
 
-TEST(SaveMeshFilter, OneByteDropsOnlyMultiHopFloods) {
+TEST(SaveMeshFilter, DisabledFiltersDropNothing) {
   for (uint8_t route = 0; route <= ROUTE_TYPE_TRANSPORT_DIRECT; route++) {
-    for (uint8_t hash_size = 1; hash_size <= 4; hash_size++) {
-      for (uint8_t hops : {0, 1, 63}) {
-        Packet p = packet(route, PAYLOAD_TYPE_TXT_MSG, hash_size, hops);
-        bool expected = (route == ROUTE_TYPE_FLOOD || route == ROUTE_TYPE_TRANSPORT_FLOOD)
-                     && hash_size == 1 && hops > 0;
-        EXPECT_EQ(savemesh::shouldDropOneByte(&p, true), expected);
-        EXPECT_FALSE(savemesh::shouldDropOneByte(&p, false));
+    for (uint8_t type = 0; type <= 0x0F; type++) {
+      Packet p = packet(route, type, 1, 2);
+      EXPECT_FALSE(savemesh::shouldDropOneByte(&p, false));
+      EXPECT_FALSE(savemesh::shouldDropData(&p, false));
+    }
+  }
+}
+
+TEST(SaveMeshFilter, ZeroHopOneByteFloodsAreDropped) {
+  for (uint8_t route : {ROUTE_TYPE_FLOOD, ROUTE_TYPE_TRANSPORT_FLOOD}) {
+    for (uint8_t type : {PAYLOAD_TYPE_GRP_TXT, PAYLOAD_TYPE_TXT_MSG, PAYLOAD_TYPE_ANON_REQ,
+                         PAYLOAD_TYPE_ADVERT, PAYLOAD_TYPE_REQ, PAYLOAD_TYPE_ACK, PAYLOAD_TYPE_PATH}) {
+      Packet p = packet(route, type, 1, 0);
+      EXPECT_TRUE(savemesh::shouldDropOneByte(&p, true)) << (int)route << "/" << (int)type;
+      EXPECT_FALSE(savemesh::shouldDropOneByte(&p, false));
+    }
+  }
+}
+
+TEST(SaveMeshFilter, ZeroHopTwoAndThreeByteFloodsPass) {
+  for (uint8_t route : {ROUTE_TYPE_FLOOD, ROUTE_TYPE_TRANSPORT_FLOOD}) {
+    for (uint8_t hash_size : {2, 3}) {
+      for (uint8_t type : {PAYLOAD_TYPE_GRP_TXT, PAYLOAD_TYPE_TXT_MSG, PAYLOAD_TYPE_ANON_REQ,
+                           PAYLOAD_TYPE_ADVERT}) {
+        Packet p = packet(route, type, hash_size, 0);
+        EXPECT_EQ(p.path_len, hash_size == 2 ? 0x40 : 0x80);
+        EXPECT_FALSE(savemesh::shouldDropOneByte(&p, true)) << (int)route << "/" << (int)type;
+      }
+    }
+  }
+}
+
+TEST(SaveMeshFilter, ZeroHopDirectPacketsAreNotJudged) {
+  // sendZeroHop always writes path_len 0, so the size bits carry no information.
+  for (uint8_t route : {ROUTE_TYPE_DIRECT, ROUTE_TYPE_TRANSPORT_DIRECT}) {
+    for (uint8_t type : {PAYLOAD_TYPE_REQ, PAYLOAD_TYPE_TXT_MSG, PAYLOAD_TYPE_ADVERT,
+                         PAYLOAD_TYPE_GRP_TXT, PAYLOAD_TYPE_ACK, PAYLOAD_TYPE_PATH}) {
+      Packet p = packet(route, type, 1, 0);
+      EXPECT_EQ(p.path_len, 0);
+      EXPECT_FALSE(savemesh::shouldDropOneByte(&p, true)) << (int)route << "/" << (int)type;
+    }
+  }
+}
+
+TEST(SaveMeshFilter, OneByteDropsFloodAndDirectWithAPath) {
+  for (uint8_t route = 0; route <= ROUTE_TYPE_TRANSPORT_DIRECT; route++) {
+    for (uint8_t hops : {1, 2, 63}) {
+      Packet p = packet(route, PAYLOAD_TYPE_TXT_MSG, 1, hops);
+      EXPECT_TRUE(savemesh::shouldDropOneByte(&p, true)) << (int)route << " hops " << (int)hops;
+    }
+  }
+}
+
+TEST(SaveMeshFilter, TwoAndThreeByteHashesPass) {
+  for (uint8_t route = 0; route <= ROUTE_TYPE_TRANSPORT_DIRECT; route++) {
+    for (uint8_t hash_size : {2, 3}) {
+      for (uint8_t hops : {0, 1, 20}) {
+        for (uint8_t type : {PAYLOAD_TYPE_GRP_TXT, PAYLOAD_TYPE_TXT_MSG, PAYLOAD_TYPE_ADVERT}) {
+          Packet p = packet(route, type, hash_size, hops);
+          EXPECT_FALSE(savemesh::shouldDropOneByte(&p, true));
+          EXPECT_FALSE(savemesh::shouldDropData(&p, true));
+        }
+      }
+    }
+  }
+}
+
+TEST(SaveMeshFilter, OneByteLoginRequestsAreDropped) {
+  for (uint8_t route = 0; route <= ROUTE_TYPE_TRANSPORT_DIRECT; route++) {
+    Packet p = packet(route, PAYLOAD_TYPE_ANON_REQ, 1, 3);
+    EXPECT_TRUE(savemesh::shouldDropOneByte(&p, true));
+    EXPECT_FALSE(savemesh::shouldDropData(&p, true));
+    Packet two = packet(route, PAYLOAD_TYPE_ANON_REQ, 2, 3);
+    EXPECT_FALSE(savemesh::shouldDropOneByte(&two, true));
+  }
+}
+
+TEST(SaveMeshFilter, NoPayloadTypeIsExemptFromOneByte) {
+  for (uint8_t route = 0; route <= ROUTE_TYPE_TRANSPORT_DIRECT; route++) {
+    for (uint8_t type = 0; type <= 0x0F; type++) {
+      if (type == PAYLOAD_TYPE_TRACE) continue;  // never dropped, see TraceIsNeverDropped
+      Packet p = packet(route, type, 1, 2);
+      EXPECT_TRUE(savemesh::shouldDropOneByte(&p, true)) << (int)route << "/" << (int)type;
+    }
+  }
+}
+
+static Packet tracePacket(uint8_t route, uint8_t flags, uint8_t hops, uint8_t hash_size) {
+  Packet p = packet(route, PAYLOAD_TYPE_TRACE, hash_size, hops);
+  memset(p.payload, 0xFF, sizeof(p.payload));
+  p.payload[8] = flags;
+  p.payload_len = 9;
+  return p;
+}
+
+TEST(SaveMeshFilter, TraceIsNeverDropped) {
+  for (uint8_t route = 0; route <= ROUTE_TYPE_TRANSPORT_DIRECT; route++) {
+    for (uint8_t flags : {0x00, 0x01, 0x02, 0x03, 0x04, 0xFC, 0xFD}) {
+      for (uint8_t hash_size = 1; hash_size <= 3; hash_size++) {
+        for (uint8_t hops : {0, 1, 2, 5}) {
+          Packet p = tracePacket(route, flags, hops, hash_size);
+          EXPECT_FALSE(savemesh::shouldDropOneByte(&p, true)) << (int)flags;
+          EXPECT_FALSE(savemesh::shouldDropOneByte(&p, false));
+        }
+      }
+    }
+  }
+}
+
+TEST(SaveMeshFilter, GroupDataDroppedInFloodAndDirectAtAnyHashSize) {
+  for (uint8_t route = 0; route <= ROUTE_TYPE_TRANSPORT_DIRECT; route++) {
+    for (uint8_t hash_size = 1; hash_size <= 3; hash_size++) {
+      for (uint8_t hops : {0, 2}) {
+        Packet p = packet(route, PAYLOAD_TYPE_GRP_DATA, hash_size, hops);
+        EXPECT_TRUE(savemesh::shouldDropData(&p, true));
       }
     }
   }
@@ -31,11 +139,17 @@ TEST(SaveMeshFilter, OneByteDropsOnlyMultiHopFloods) {
 TEST(SaveMeshFilter, DataDropsExactlyConfiguredPayloadTypes) {
   for (uint8_t route = 0; route <= ROUTE_TYPE_TRANSPORT_DIRECT; route++) {
     for (uint8_t type = 0; type <= 0x0F; type++) {
-      Packet p = packet(route, type);
-      bool expected = type == PAYLOAD_TYPE_GRP_DATA || type >= 0x0C;
-      EXPECT_EQ(savemesh::shouldDropData(&p, true), expected);
-      EXPECT_FALSE(savemesh::shouldDropData(&p, false));
+      Packet p = packet(route, type, 2, 1);
+      bool expected = type == PAYLOAD_TYPE_GRP_DATA || (type >= 0x0C && type <= 0x0F);
+      EXPECT_EQ(savemesh::shouldDropData(&p, true), expected) << (int)route << "/" << (int)type;
     }
+  }
+}
+
+TEST(SaveMeshFilter, ReservedAndRawCustomStillDroppedWithOneByteExemptions) {
+  for (uint8_t type : {0x0C, 0x0D, 0x0E, (int)PAYLOAD_TYPE_RAW_CUSTOM}) {
+    Packet p = packet(ROUTE_TYPE_FLOOD, type, 2, 1);
+    EXPECT_TRUE(savemesh::shouldDropData(&p, true));
   }
 }
 
@@ -210,6 +324,57 @@ TEST(CliParse, MatchesValueRequiresWholeWord) {
   EXPECT_FALSE(savemesh::matchesValue("minimalx", "minimal"));
   EXPECT_FALSE(savemesh::matchesValue("min", "minimal"));
   EXPECT_FALSE(savemesh::matchesValue("", "strict"));
+}
+
+TEST(SaveMeshFilter, ReceiveAnonReqZeroPathPassesDirectDropsFlood) {
+  for (uint8_t route : {ROUTE_TYPE_DIRECT, ROUTE_TYPE_TRANSPORT_DIRECT}) {
+    Packet p = packet(route, PAYLOAD_TYPE_ANON_REQ, 1, 0);
+    EXPECT_EQ(p.path_len, 0x00);
+    EXPECT_FALSE(savemesh::shouldDropOnReceive(&p, true, true));
+  }
+  for (uint8_t route : {ROUTE_TYPE_FLOOD, ROUTE_TYPE_TRANSPORT_FLOOD}) {
+    Packet p = packet(route, PAYLOAD_TYPE_ANON_REQ, 1, 0);
+    EXPECT_EQ(p.path_len, 0x00);
+    EXPECT_TRUE(savemesh::shouldDropOnReceive(&p, true, true));
+    EXPECT_FALSE(savemesh::shouldDropOnReceive(&p, false, true));
+  }
+}
+
+TEST(SaveMeshFilter, ReceiveMatrix) {
+  for (uint8_t route = 0; route <= ROUTE_TYPE_TRANSPORT_DIRECT; route++) {
+    bool flood = route == ROUTE_TYPE_FLOOD || route == ROUTE_TYPE_TRANSPORT_FLOOD;
+    for (uint8_t size = 1; size <= 3; size++) {
+      for (uint8_t hops : {0, 1, 5}) {
+        for (uint8_t type = 0; type <= 0x0F; type++) {
+          Packet p = packet(route, type, size, hops);
+          bool one = size == 1 && type != PAYLOAD_TYPE_TRACE && (flood || hops > 0);
+          bool data = type == PAYLOAD_TYPE_GRP_DATA || type >= 0x0C;
+          for (bool f1 : {false, true}) {
+            for (bool fd : {false, true}) {
+              bool expect = (f1 && one) || (fd && data);
+              EXPECT_EQ(savemesh::shouldDropOnReceive(&p, f1, fd), expect)
+                  << (int)route << "/" << (int)size << "/" << (int)hops << "/" << (int)type
+                  << "/" << f1 << fd;
+            }
+          }
+        }
+      }
+    }
+  }
+}
+
+TEST(SaveMeshFilter, ReplyHashSize) {
+  for (uint8_t requested = 1; requested <= 3; requested++) {
+    for (uint8_t mode = 0; mode <= 2; mode++) {
+      uint8_t own = mode + 1;
+      uint8_t expect = requested > own ? requested : own;
+      EXPECT_EQ(savemesh::replyHashSize(requested, mode), expect) << (int)requested << "/" << (int)mode;
+    }
+  }
+  EXPECT_EQ(savemesh::replyHashSize(1, 1), 2);   // zero-hop direct request on a 2-byte repeater
+  EXPECT_EQ(savemesh::replyHashSize(3, 1), 3);   // larger request size is kept
+  EXPECT_EQ(savemesh::replyHashSize(0, 0), 1);
+  EXPECT_EQ(savemesh::replyHashSize(9, 9), 3);
 }
 
 int main(int argc, char** argv) {

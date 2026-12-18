@@ -7,27 +7,66 @@
 // therefore keeps the operator's filter choices.
 
 #include <Arduino.h>
+#include "AdvertBloom.h"
+#include "RequestFlow.h"
 #include <helpers/IdentityStore.h>   // FILESYSTEM
 #include <helpers/ConfigSerializer.h>
 
 #define FILTER_PREFS_FILE  "/savemesh_prefs"
+#define FILTER_PREFS_TMP   "/savemesh_prefs.tmp"   // new content is written here, then renamed over the main file
 
-// Bump when a firmware update must force a filter default once. Devices whose
-// saved f_ver is lower get filter_1byte=1 on the next boot; later boots keep
-// whatever the operator chose.
-#define FILTER_PREFS_VERSION  2
+// Each one-time step compares the saved f_ver against its own FIXED version
+// number, never against FILTER_PREFS_VERSION, so raising the latest version
+// does not re-run older steps and reset operator choices. To force a new
+// default once: bump FILTER_PREFS_VERSION and add a new step with its own
+// fixed number.
+//
+// Version 2: filter_1byte is forced on once (fixed 2 in begin()).
+// Version 3: flood.max.advert is capped at FLOOD_MAX_ADVERT_DEFAULT once
+// (lower-only). It needs the node prefs, so begin() only migrates up to
+// version 2 and MyMesh finishes the step to version 3.
+#define FILTER_PREFS_VERSION  3
+#define FILTER_PREFS_V_FLOOD_MAX_ADVERT  3
+#define FLOOD_MAX_ADVERT_DEFAULT  3
 
 class FilterPrefs : public ConfigSerializer {
 public:
   uint8_t filter_1byte = 1;   // drop multi-hop flood packets with 1-byte path hashes
   uint8_t filter_data = 1;    // drop payload types 0x06, 0x0C-0x0E, 0x0F
   uint8_t filter_public = 0;  // drop group messages on the default Public channel
+  uint8_t advert_hours = savemesh::AdvertBloom::DefaultHours;
+  savemesh::FlowSettings flow;
+  // "10/60m" or "off"; out needs 16 bytes.
+  void formatSweep(char* out, size_t size) const;
+  bool flowCommand(FILESYSTEM* fs, savemesh::RequestFlow& table, const char* command, char* reply);
   uint8_t version = 0;        // saved as f_ver, not visible in the CLI; missing = 0
 
-  // Loads FILTER_PREFS_FILE. If it does not exist yet, imports the values an
-  // earlier SaveMeshcore build kept in /prefs.json, then writes the new file.
+  // Loads FILTER_PREFS_FILE. If it is missing or damaged but a complete
+  // FILTER_PREFS_TMP exists (an interrupted save), recovers from that file. If
+  // neither exists yet, imports the values an earlier SaveMeshcore build kept in
+  // /prefs.json, then writes the new file.
   void begin(FILESYSTEM* fs);
+
+  // Writes FILTER_PREFS_TMP, checks it, then replaces FILTER_PREFS_FILE. A
+  // failure before the replace leaves the old file untouched.
   bool save(FILESYSTEM* fs);
+
+  // True until the one-time flood.max.advert step has been recorded (f_ver 3).
+  bool floodMaxAdvertPending() const { return stepPending(version, FILTER_PREFS_V_FLOOD_MAX_ADVERT); }
+
+  // A one-time step introduced at step_version still has to run.
+  static bool stepPending(uint8_t saved_version, uint8_t step_version) { return saved_version < step_version; }
+
+  // Lower-only: values above the default become the default, 0..default are kept.
+  static uint8_t migrateFloodMaxAdvert(uint8_t current) {
+    return current > FLOOD_MAX_ADVERT_DEFAULT ? FLOOD_MAX_ADVERT_DEFAULT : current;
+  }
+
+  // Records the step as done. Call only after the node prefs were saved.
+  bool finishFloodMaxAdvert(FILESYSTEM* fs) {
+    if (version < FILTER_PREFS_V_FLOOD_MAX_ADVERT) version = FILTER_PREFS_V_FLOOD_MAX_ADVERT;   // never lowers a newer version
+    return save(fs);
+  }
 
 protected:
   void structure() override {
@@ -35,9 +74,21 @@ protected:
     def("f_data", filter_data);
     def("f_public", filter_public);
     def("f_ver", version);
+    def("f_adv", advert_hours);
+    def("fl_on", flow.enabled);
+    def("fl_auto", flow.automatic);
+    def("fl_rb", flow.reqBurst);
+    def("fl_rs", flow.reqSeconds);
+    def("fl_ab", flow.anonBurst);
+    def("fl_as", flow.anonSeconds);
+    def("fl_st", flow.sweepTargets);
+    def("fl_sm", flow.sweepMinutes);
   }
 
 private:
   bool loadFile(FILESYSTEM* fs, const char* filename, ConfigSerializer& target);
+  bool loadComplete(FILESYSTEM* fs, const char* filename);   // non-empty and parses
+  bool sameValues(const FilterPrefs& other) const;
+  static bool replaceMain(FILESYSTEM* fs);
   void sanitise();
 };

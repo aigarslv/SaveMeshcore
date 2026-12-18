@@ -35,16 +35,34 @@ The full SaveMeshcore command reference is in [docs/savemeshcore_cli.md](./docs/
 
 | Command | Default | Behavior |
 | --- | --- | --- |
-| `filter` | | Shows the state of all filters in one line, for example `> 1byte on, data on, public off`. |
-| `filter 1byte on` | On | Stops forwarding 1-byte path-hash flood packets that have already traversed at least one hop. Zero-hop floods, direct packets, and floods using 2-byte or 3-byte path hashes are unaffected. |
-| `filter 1byte off` | | Disables the 1-byte flood filter. The setting is saved and survives reboots. Updating the firmware turns the filter on once, so turn it off again after an update if you do not want it. |
-| `filter 1byte` | | Shows whether the 1-byte flood filter is on or off. |
-| `filter data on` | On | Stops forwarding payload types `0x06` (`GRP_DATA`), `0x0C`–`0x0E` (reserved unsigned types), and `0x0F` (`RAW_CUSTOM`). |
+| `filter` | | Shows the state of all filters in one line, for example `> 1byte on, data on, public off, advert 40h, flow on, autoflow on, sweep 10/60m`. |
+| `filter 1byte on` | On | Stops forwarding flood packets that use 1-byte hashes, including at zero hops, and direct packets that use 1-byte hashes and have at least one hop. Floods from default-configured 1-byte clients are therefore not relayed at all, so set the client to 2-byte or 3-byte path hashes. `TRACE` is never dropped, so traceroutes keep working. No other payload type is exempt. One-byte floods are also dropped on receipt, before local processing, so a one-byte client can log in only when it already knows a zero-hop direct route. Two-byte and three-byte clients remain unaffected. |
+| `filter 1byte off` | | Disables the 1-byte filter. The setting is saved and survives reboots, including firmware updates. |
+| `filter 1byte` | | Shows whether the 1-byte filter is on or off. |
+| `filter data on` | On | Stops forwarding payload types `0x06` (`GRP_DATA`), `0x0C`–`0x0E` (reserved unsigned types), and `0x0F` (`RAW_CUSTOM`), in flood and direct routing. |
 | `filter data off` | | Disables the data payload filter. |
 | `filter data` | | Shows whether the data payload filter is on or off. |
 | `filter public on` | Off | Stops forwarding group messages (`GRP_TXT` and `GRP_DATA`) on the default **Public** channel. |
 | `filter public off` | | Disables the Public channel filter. |
 | `filter public` | | Shows whether the Public channel filter is on or off. |
+| `filter advert <0\|off\|23-254>` | 40 | Minimum hours between forwards of flood adverts from the same public key. Applies to forwarding incoming flood adverts only; the hop cap still applies. `0` or `off` disables the interval, frees about 8 KB of RAM and stops the hourly aging; adverts are then limited only by the hop cap and the other filters. Setting a non-zero value again after `0` takes effect after a reboot. A reboot clears the history. `filter advert` and the bare `filter` status line show the value (`off`, or `40h`, with `(reboot)` while a reboot is pending). |
+| `filter flow` | | Shows the flood request limiter setting. |
+| `filter flow on` | On | Limits forwarded flood `REQ` and `ANON_REQ` packets per flow. Direct traffic, replies, Public channel and group traffic are unchanged. |
+| `filter flow off` | | Disables the limiter, including autoflow. |
+| `filter autoflow` | | Shows the automatic polling detection setting. |
+| `filter autoflow on` | On | While flow control is on, detects regular polling and halves its rate (one per 120 s for `REQ`, one per 300 s for `ANON_REQ`). |
+| `filter autoflow off` | | Keeps the fixed rate limits only. |
+| `filter flow req <burst> <secs>` | 3 / 60 | `REQ` burst, then one per refill interval. Burst 0-255 (0 disables the class), refill 1-3600 s. Omit the numbers to show the value. |
+| `filter flow anon <burst> <secs>` | 4 / 150 | The same for `ANON_REQ`. |
+| `filter flow sweep <targets> <minutes>` | 10 / 60 | Login sweep cap. One claimed sender key may send forwarded `ANON_REQ` logins to at most this many different destinations per window; repeats to a destination already used in the window pass. Targets 0-16, minutes 1-1440. `filter flow sweep off` sets targets to 0. Omit the numbers to show the value. Applies while `filter flow` is on and the `anon` burst is not 0. |
+
+**1-byte filter and login:** A 1-byte client can log in to this repeater only if its login arrives as a zero-hop direct packet, meaning the client already has a known direct path to it. A client with no known path sends the login as a flood (`src/helpers/BaseChatMesh.cpp:642-645`). That flood is now dropped on receipt, before authentication, so a first login from a default-configured (1-byte) client fails even as a neighbour and gets no reply. 2-byte and 3-byte clients are unaffected. The same drop stops the repeater updating its own neighbour and contact view from 1-byte flood adverts. The packet is dropped before local processing because the repeater answers a flood request with a flood reply using the request's hash size, and its own originated floods do not pass through the forwarding check; 1-byte flood replies are avoided both by the receive drop and by `sendFloodReply` using at least the repeater's own hash size. Direct packets that reach this repeater have hop count 0 and pass. To roll back, use the local serial console: `filter 1byte off` and, if needed, `filter data off`.
+
+### One-time default: `flood.max.advert`
+
+This is a default, not an enforced setting. The stock MeshCore default is `8`; SaveMeshcore lowers it to `3` once. On a fresh install and on the first boot after updating, `flood.max.advert` is set to `3` once. The step is lower-only: a stored value above `3` (including the upstream default `8`) becomes `3`, while `0`, `1` and `2` are kept. Afterwards you can change it with `set flood.max.advert <0-64>` over serial or remote admin, and the value persists.
+
+`N` means an advert is relayed by at most `N` repeaters. `0` stops relaying adverts entirely (it is not unlimited). Each repeater applies its own cap, so stock repeaters nearby still relay adverts further. Packet data from the Latvian mesh over 91 days showed a 3-hop cap keeps about 74% of repeaters visible to observers while cutting advert airtime by about 63%.
 
 ### CLI examples
 
@@ -68,7 +86,7 @@ Check all filters in one request, which is handy over LoRa:
 
 ```text
 filter
-> 1byte on, data on, public off
+> 1byte on, data on, public off, advert 40h, flow on, autoflow on, sweep 10/60m
 ```
 
 Check one filter at a time:
@@ -242,6 +260,10 @@ There are a number of fairly major features in the pipeline, with no particular 
 - [ ] Core: dynamic CR (Coding Rate) for weak vs strong hops
 - [ ] Core: new framework for hosting multiple virtual nodes on one physical device
 - [ ] V2 protocol spec: discussion and consensus around V2 packet protocol, including path hashes, new encryption specs, etc
+
+## Credits
+
+The flood request flow limiter (`filter flow`, `filter autoflow`) is adapted from [PQ-mesh](https://github.com/perquna/pq-mesh) by PQ (perquna) ([pq3.1, `examples/simple_repeater/FlowLimiter.h`](https://github.com/perquna/pq-mesh/blob/pqmesh-pq3.1/examples/simple_repeater/FlowLimiter.h)), MIT licence. The login sweep cap (`filter flow sweep`) follows the concept of the sweep setting in PQ-mesh by PQ (perquna). Credit for the original design and implementation goes to PQ. The licence text and attribution are in [`licenses/`](licenses/).
 
 ## 📞 Get Support
 
