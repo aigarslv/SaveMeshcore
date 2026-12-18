@@ -64,4 +64,15 @@ inline bool shouldDropOnReceive(const mesh::Packet* packet, bool filter_1byte, b
   return shouldDropOneByte(packet, filter_1byte) || shouldDropData(packet, filter_data);
 }
 
+// Hash size for a flood reply. A zero-hop direct request always reads as
+// 1-byte (sendZeroHop writes path_len 0), so replying with the request's size
+// would send a 1-byte flood. Use at least the repeater's own size
+// (own_mode + 1, mode 0..2); a larger requested size is kept. Result is 1..3.
+inline uint8_t replyHashSize(uint8_t requested, uint8_t own_mode) {
+  uint8_t own = own_mode > 2 ? 3 : own_mode + 1;
+  uint8_t size = requested > own ? requested : own;
+  if (size < 1) size = 1;
+  return size > 3 ? 3 : size;
+}
+
 }

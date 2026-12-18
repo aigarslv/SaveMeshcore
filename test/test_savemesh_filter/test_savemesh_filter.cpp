@@ -363,6 +363,20 @@ TEST(SaveMeshFilter, ReceiveMatrix) {
   }
 }
 
+TEST(SaveMeshFilter, ReplyHashSize) {
+  for (uint8_t requested = 1; requested <= 3; requested++) {
+    for (uint8_t mode = 0; mode <= 2; mode++) {
+      uint8_t own = mode + 1;
+      uint8_t expect = requested > own ? requested : own;
+      EXPECT_EQ(savemesh::replyHashSize(requested, mode), expect) << (int)requested << "/" << (int)mode;
+    }
+  }
+  EXPECT_EQ(savemesh::replyHashSize(1, 1), 2);   // zero-hop direct request on a 2-byte repeater
+  EXPECT_EQ(savemesh::replyHashSize(3, 1), 3);   // larger request size is kept
+  EXPECT_EQ(savemesh::replyHashSize(0, 0), 1);
+  EXPECT_EQ(savemesh::replyHashSize(9, 9), 3);
+}
+
 int main(int argc, char** argv) {
   ::testing::InitGoogleTest(&argc, argv);
   return RUN_ALL_TESTS();
