@@ -45,7 +45,7 @@ The full SaveMeshcore command reference is in [docs/savemeshcore_cli.md](./docs/
 | `filter public on` | Off | Stops forwarding group messages (`GRP_TXT` and `GRP_DATA`) on the default **Public** channel. |
 | `filter public off` | | Disables the Public channel filter. |
 | `filter public` | | Shows whether the Public channel filter is on or off. |
-| `filter advert <24-254>` | 40 | Minimum hours between forwards of flood adverts from the same public key. Applies to forwarding incoming flood adverts only; the hop cap still applies. A reboot clears the history. `filter advert` and the bare `filter` status line show the value. |
+| `filter advert <0\|off\|24-254>` | 40 | Minimum hours between forwards of flood adverts from the same public key. Applies to forwarding incoming flood adverts only; the hop cap still applies. `0` or `off` disables the interval, frees about 8 KB of RAM and stops the hourly aging; adverts are then limited only by the hop cap and the other filters. Setting a non-zero value again after `0` takes effect after a reboot. A reboot clears the history. `filter advert` and the bare `filter` status line show the value (`off`, or `40h`, with `(reboot)` while a reboot is pending). |
 | `filter flow` | | Shows the flood request limiter setting. |
 | `filter flow on` | On | Limits forwarded flood `REQ` and `ANON_REQ` packets per flow. Direct traffic, replies, Public channel and group traffic are unchanged. |
 | `filter flow off` | | Disables the limiter, including autoflow. |

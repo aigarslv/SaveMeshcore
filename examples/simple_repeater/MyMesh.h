@@ -90,7 +90,8 @@ class MyMesh : public mesh::Mesh, public CommonCLICallbacks {
   bool _logging;
   NodePrefs _prefs;
   FilterPrefs _filter_prefs;
-  savemesh::AdvertBloom _advert_bloom;
+  savemesh::AdvertBloom _advert_bloom;   // table allocated in begin() only when the advert interval is on
+  void formatAdvertSetting(char* out, size_t size, const char* fmt) const;
   savemesh::RequestFlow _request_flow;
   ClientACL  acl;
   ReplyEchoGuard _reply_echo;

@@ -110,7 +110,16 @@ On/off arguments are case-insensitive and ignore trailing spaces, so
 
 Use `filter advert` to read the current value and `filter advert 40` to set it.
 The bare `filter` status line also shows it.
-Default 40 hours, range 24–254 whole hours. Zero and off are rejected.
+Default 40 hours, range 24–254 whole hours. `filter advert 0` or `filter advert off`
+(any case) turns the interval off: incoming flood adverts are no longer checked
+(only the hop cap and the other filters apply), the hourly aging stops, and the
+8 KiB table is freed. The setting is saved as `0` and kept across reboots.
+Values 1–23 and above 254 are rejected and leave the setting unchanged.
+Re-enabling from `0` needs a reboot, because the table is only allocated at
+startup. The reply is `OK - filter advert N (takes effect after reboot)`, and
+`filter advert` and the `filter` status line show `(reboot)` until then.
+If the table is still allocated (the interval was never off since boot), the
+change is immediate and reuses the history.
 The interval applies to forwarding incoming flood adverts from the same
 public key across all scopes and node types. Local reception and this
 repeater's own advert timers are unchanged. The hop cap still applies.

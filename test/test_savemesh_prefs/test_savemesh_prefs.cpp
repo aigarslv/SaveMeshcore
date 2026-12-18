@@ -302,10 +302,79 @@ TEST(AdvertBloom, MigrationAndPersistence) {
 
 TEST(AdvertBloom, Limits) {
   uint16_t h;
-  for (auto s : {"0","23","255","-1","off","24h","65536","24 1"})
-    EXPECT_FALSE(savemesh::AdvertBloom::parseHours(s, &h));
+  for (auto s : {"1","23","255","-1","on","24h","65536","24 1","00 1",""})
+    EXPECT_FALSE(savemesh::AdvertBloom::parseHours(s, &h)) << s;
   for (auto s : {"24","40","254","48 "})
     EXPECT_TRUE(savemesh::AdvertBloom::parseHours(s, &h));
+  for (auto s : {"0","off","OFF","Off ","0 "}) {
+    h = 99;
+    EXPECT_TRUE(savemesh::AdvertBloom::parseHours(s, &h)) << s;
+    EXPECT_EQ(h, 0);
+  }
+}
+
+TEST(AdvertBloom, OffPersistsAndSanitiseKeepsIt) {
+  MockFS fs;
+  fs.files[FILTER_PREFS_FILE] = "{f_1byte:1,f_data:1,f_public:0,f_ver:3,f_adv:0}";
+  FilterPrefs p;
+  p.begin(&fs);
+  EXPECT_EQ(p.advert_hours, 0);
+  p.advert_hours = 0;
+  ASSERT_TRUE(p.save(&fs));
+  FilterPrefs q;
+  q.begin(&fs);
+  EXPECT_EQ(q.advert_hours, 0);
+  for (const char* bad : {"{f_ver:3,f_adv:1}", "{f_ver:3,f_adv:23}", "{f_ver:3,f_adv:255}"}) {
+    MockFS g;
+    g.files[FILTER_PREFS_FILE] = bad;
+    FilterPrefs r;
+    r.begin(&g);
+    EXPECT_EQ(r.advert_hours, 40) << bad;
+  }
+  MockFS fresh;
+  FilterPrefs d;
+  d.begin(&fresh);
+  EXPECT_EQ(d.advert_hours, 40);
+}
+
+TEST(AdvertBloom, UnallocatedAdmitsEverythingAndTickIsNoOp) {
+  const uint32_t H = 3600000;
+  uint8_t a[32]{}, local[32]{};
+  savemesh::AdvertBloom f;
+  EXPECT_FALSE(f.active());
+  EXPECT_TRUE(f.admit(a, local, 40, 0));
+  EXPECT_TRUE(f.admit(a, local, 40, 1));
+  f.tick(100 * H);
+  EXPECT_FALSE(f.active());
+  EXPECT_TRUE(f.admit(a, local, 40, 100 * H));
+}
+
+TEST(AdvertBloom, AllocateReleaseLifecycle) {
+  uint8_t a[32]{}, local[32]{};
+  savemesh::AdvertBloom f;
+  ASSERT_TRUE(f.allocate());
+  EXPECT_TRUE(f.active());
+  ASSERT_TRUE(f.allocate());   // idempotent, keeps history
+  EXPECT_TRUE(f.admit(a, local, 40, 10));
+  EXPECT_FALSE(f.admit(a, local, 40, 11));
+  f.release();
+  EXPECT_FALSE(f.active());
+  EXPECT_TRUE(f.admit(a, local, 40, 12));
+  f.release();   // safe twice
+  ASSERT_TRUE(f.allocate());
+  EXPECT_TRUE(f.admit(a, local, 40, 13));   // history is empty again
+}
+
+TEST(AdvertBloom, SettingWhileUnallocatedIsPending) {
+  // Mirrors MyMesh: a non-zero saved value needs the table, or it takes effect after reboot.
+  savemesh::AdvertBloom f;
+  uint8_t hours = 40;
+  EXPECT_TRUE(hours != 0 && !f.active());   // pending reboot
+  ASSERT_TRUE(f.allocate());
+  EXPECT_FALSE(hours != 0 && !f.active());
+  f.release();
+  hours = 0;
+  EXPECT_FALSE(hours != 0 && !f.active());   // off, nothing pending
 }
 
 TEST(AdvertBloom, BoundariesAndIdentity) {
@@ -314,6 +383,7 @@ TEST(AdvertBloom, BoundariesAndIdentity) {
   b[31] = 1;
   for (unsigned h : {24u,40u,254u}) {
     savemesh::AdvertBloom f;
+    ASSERT_TRUE(f.allocate(0));
     ASSERT_TRUE(f.admit(a, local, h, H-1));
     EXPECT_FALSE(f.admit(a, local, h, H));
     EXPECT_TRUE(f.admit(b, local, h, H));
@@ -327,6 +397,7 @@ TEST(AdvertBloom, RolloverAndLiveSetting) {
   const uint32_t start = UINT32_MAX - H;
   uint8_t a[32]{}, local[32]{};
   savemesh::AdvertBloom f;
+  ASSERT_TRUE(f.allocate(start));
   EXPECT_TRUE(f.admit(a, local, 40, start));
   EXPECT_FALSE(f.admit(a, local, 24, start + 23*H));
   EXPECT_FALSE(f.admit(a, local, 40, start + 25*H));

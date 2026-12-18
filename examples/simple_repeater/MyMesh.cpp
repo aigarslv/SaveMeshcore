@@ -606,6 +606,7 @@ bool MyMesh::allowPacketForward(const mesh::Packet *packet) {
   if (packet->isRouteFlood() && packet->getPayloadType() == PAYLOAD_TYPE_ADVERT) {
     static_assert(PUB_KEY_SIZE == 32, "Review advert key format");
     if (packet->payload_len < PUB_KEY_SIZE + 4 + SIGNATURE_SIZE) return false;
+    if (_filter_prefs.advert_hours == 0 || !_advert_bloom.active()) return true;   // interval off or no table
     return _advert_bloom.admit(packet->payload, self_id.pub_key,
                                _filter_prefs.advert_hours, millis());
   }
@@ -1119,6 +1120,9 @@ void MyMesh::begin(FILESYSTEM *fs) {
   _cli.loadPrefs(_fs);
   repairRepeaterPrefs();
   _filter_prefs.begin(_fs);
+  if (_filter_prefs.advert_hours != 0 && !_advert_bloom.allocate(millis())) {
+    MESH_DEBUG_PRINTLN("filter advert: no memory for the advert table, interval disabled");
+  }
   if (_filter_prefs.floodMaxAdvertPending()) {   // one-time default, the operator can change it later
     _prefs.flood_max_advert = FilterPrefs::migrateFloodMaxAdvert(_prefs.flood_max_advert);
     // Record the step only after the node prefs are saved, so a failed save retries next boot.
@@ -1539,27 +1543,37 @@ void MyMesh::handleCommand(uint32_t sender_timestamp, char *command, char *reply
     }
     reply[0] = 0;
   } else if (memcmp(command, "filter", 6) == 0 && StrHelper::isBlank(&command[6])) {
-    sprintf(reply, "> 1byte %s, data %s, public %s, advert %uh, flow %s, autoflow %s",
+    char advert_text[24];
+    formatAdvertSetting(advert_text, sizeof(advert_text), "%uh");
+    sprintf(reply, "> 1byte %s, data %s, public %s, advert %s, flow %s, autoflow %s",
             _filter_prefs.filter_1byte ? "on" : "off",
             _filter_prefs.filter_data ? "on" : "off",
             _filter_prefs.filter_public ? "on" : "off",
-            (unsigned)_filter_prefs.advert_hours,
+            advert_text,
             _filter_prefs.flow.enabled ? "on" : "off",
             _filter_prefs.flow.automatic ? "on" : "off");
   } else if (matchCommand(command, "filter advert", &advert_arg)) {
     uint16_t hours;
     if (!*advert_arg) {
-      sprintf(reply, "> filter advert %u", (unsigned)_filter_prefs.advert_hours);
+      char advert_text[24];
+      formatAdvertSetting(advert_text, sizeof(advert_text), "%u");
+      sprintf(reply, "> filter advert %s", advert_text);
     } else if (!savemesh::AdvertBloom::parseHours(advert_arg, &hours)) {
-      strcpy(reply, "Error: filter advert requires 24-254 hours");
+      strcpy(reply, "Error: filter advert requires 0/off or 24-254 hours");
     } else {
       const uint8_t previous = _filter_prefs.advert_hours;
       _filter_prefs.advert_hours = (uint8_t)hours;
       if (previous != hours && !_filter_prefs.save(_fs)) {
         _filter_prefs.advert_hours = previous;
         strcpy(reply, "Error - could not save filter settings");
-      } else {
+      } else if (hours == 0) {
+        _advert_bloom.release();   // stop using the table first, then free it
+        strcpy(reply, "OK - filter advert off");
+      } else if (_advert_bloom.active()) {
         sprintf(reply, "OK - filter advert %u", (unsigned)hours);
+      } else {
+        // No runtime allocation: the table is created in begin() after a reboot.
+        sprintf(reply, "OK - filter advert %u (takes effect after reboot)", (unsigned)hours);
       }
     }
   } else if (memcmp(command, "filter 1byte", 12) == 0 && (command[12] == 0 || command[12] == ' ')) {
@@ -1582,8 +1596,19 @@ void MyMesh::handleCommand(uint32_t sender_timestamp, char *command, char *reply
   }
 }
 
+// Writes "off", "<N>h" (fmt "%uh") or "<N>" (fmt "%u"), plus " (reboot)" when a
+// non-zero value is saved but the table is not allocated yet.
+void MyMesh::formatAdvertSetting(char* out, size_t size, const char* fmt) const {
+  if (_filter_prefs.advert_hours == 0) {
+    snprintf(out, size, "off");
+    return;
+  }
+  int n = snprintf(out, size, fmt, (unsigned)_filter_prefs.advert_hours);
+  if (!_advert_bloom.active() && n > 0 && (size_t)n < size) snprintf(out + n, size - n, " (reboot)");
+}
+
 void MyMesh::loop() {
-  _advert_bloom.tick(millis());
+  if (_advert_bloom.active()) _advert_bloom.tick(millis());
 #ifdef WITH_BRIDGE
   bridge.loop();
 #endif
