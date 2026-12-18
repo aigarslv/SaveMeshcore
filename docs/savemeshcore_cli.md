@@ -35,11 +35,11 @@ These values are set once and can be changed afterwards. They are not enforced a
 - `get flood.max.advert`
 - `set flood.max.advert <0-64>`
 
-**Default:** `3`, applied once on a fresh install and on the first boot after updating to this firmware.
+**Default:** The stock MeshCore default is `8`. SaveMeshcore lowers it to `3` once, on a fresh install and on the first boot after updating to this firmware (lower-only).
 
 **Note:** The one-time step is lower-only. A stored value above `3` (including the upstream default `8`) becomes `3`. A stored `0`, `1` or `2` is kept, because a stricter value reduces mesh load. After that, `set flood.max.advert` is saved and survives reboots and later updates of the same version. `N` means an advert is relayed by at most `N` repeaters. `0` stops relaying adverts entirely (it is not unlimited). Each repeater applies its own cap, so stock repeaters nearby still relay adverts further.
 
-**Rationale:** Latvian packet data collected over 91 days (user-provided) showed that a 3-hop cap keeps about 74% of repeaters visible to observers while cutting advert airtime by about 63%.
+**Rationale:** Packet data from the Latvian mesh over 91 days showed that a 3-hop cap keeps about 74% of repeaters visible to observers while cutting advert airtime by about 63%.
 
 ---
 
@@ -49,7 +49,7 @@ These values are set once and can be changed afterwards. They are not enforced a
 **Usage:**
 - `filter`
 
-**Example reply:** `> 1byte on, data on, public off`
+**Example reply:** `> 1byte on, data on, public off, advert 40h, flow on, autoflow on`
 
 **Note:** Shows the state of every SaveMeshcore filter in one reply, so all of them can be checked with a single remote request.
 
@@ -75,7 +75,7 @@ Only `TRACE` is exempt. Two cases need explanation:
 - `ANON_REQ` (0x07), the repeater login. A 1-byte flood login is dropped on receive, before local processing, so it fails even at this repeater. One-byte flood packets are dropped before local processing, including login requests. A neighbouring one-byte client can log in only when it already knows a zero-hop direct route. Two-byte and three-byte clients remain unaffected.
 - `TRACE` (0x09) is never dropped. A direct TRACE appends SNR bytes to its path, so its path length bits do not describe hash size (`src/Mesh.cpp:42-64`), and dropping traces would break traceroutes. `ANON_REQ` and all other types have no exemption.
 
-**Login and receive-side drop:** A 1-byte client can log in to this repeater only if its login arrives as a zero-hop direct packet, meaning the client already has a known direct path to it. A client with no known path sends the login as a flood (`src/helpers/BaseChatMesh.cpp:642-645`). That flood is now dropped on receipt, before authentication, so a first login from a default-configured (1-byte) client fails even as a neighbour and gets no reply. 2-byte and 3-byte clients are unaffected. The same drop stops the repeater updating its own neighbour and contact view from 1-byte flood adverts. The packet is dropped before local processing because the repeater answers a flood request with a flood reply using the request's hash size, and its own originated floods do not pass through the forwarding check; dropping on receive avoids that reply airtime. Direct packets that reach this repeater have hop count 0 and pass. To roll back, use the local serial console: `filter 1byte off` and, if needed, `filter data off`.
+**Login and receive-side drop:** A 1-byte client can log in to this repeater only if its login arrives as a zero-hop direct packet, meaning the client already has a known direct path to it. A client with no known path sends the login as a flood (`src/helpers/BaseChatMesh.cpp:642-645`). That flood is now dropped on receipt, before authentication, so a first login from a default-configured (1-byte) client fails even as a neighbour and gets no reply. 2-byte and 3-byte clients are unaffected. The same drop stops the repeater updating its own neighbour and contact view from 1-byte flood adverts. The packet is dropped before local processing because the repeater answers a flood request with a flood reply using the request's hash size, and its own originated floods do not pass through the forwarding check; 1-byte flood replies are avoided both by the receive drop and by `sendFloodReply` using at least the repeater's own hash size. Direct packets that reach this repeater have hop count 0 and pass. To roll back, use the local serial console: `filter 1byte off` and, if needed, `filter data off`.
 
 Before this release the filter covered only flood packets. It now also covers direct-routed packets. Existing devices keep a saved `filter 1byte off`. The first boot of an earlier release forced `on` once, and this release does not do that again. Packets are never modified: the filter only decides whether this repeater forwards a packet.
 
@@ -109,7 +109,7 @@ On/off arguments are case-insensitive and ignore trailing spaces, so
 ### Flood advert relay interval
 
 Use `filter advert` to read the current value and `filter advert 40` to set it.
-The bare `filter` status line does not show this interval; use `filter advert`.
+The bare `filter` status line also shows it.
 Default 40 hours, range 24–254 whole hours. Zero and off are rejected.
 The interval applies to forwarding incoming flood adverts from the same
 public key across all scopes and node types. Local reception and this

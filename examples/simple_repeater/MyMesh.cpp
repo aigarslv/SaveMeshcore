@@ -543,6 +543,8 @@ bool MyMesh::isLooped(const mesh::Packet* packet, const uint8_t max_counters[]) 
 }
 
 void MyMesh::sendFloodReply(mesh::Packet* packet, unsigned long delay_millis, uint8_t path_hash_size) {
+  // A zero-hop direct request reads as 1-byte, so never reply with a smaller size than our own.
+  path_hash_size = savemesh::replyHashSize(path_hash_size, _prefs.path_hash_mode);
   TransportKey req_scope;
   bool is_wildcard = recv_pkt_region != NULL && recv_pkt_region->isWildcard();
   bool req_scope_known = recv_pkt_region != NULL && !is_wildcard
@@ -1072,6 +1074,7 @@ MyMesh::MyMesh(mesh::MainBoard &board, mesh::Radio &radio, mesh::MillisecondCloc
   _prefs.flood_advert_interval = 47; // 47 hours
   _prefs.flood_max = 64;
   _prefs.flood_max_unscoped = 64;
+  // stock default; SaveMeshcore lowers it to 3 once after install or update (see floodMaxAdvertPending)
   _prefs.flood_max_advert = 8;
   _prefs.interference_threshold = 0; // disabled
   _prefs.cad_enabled = 0;            // hardware CAD before TX (off by default; 'set cad on')
@@ -1536,10 +1539,13 @@ void MyMesh::handleCommand(uint32_t sender_timestamp, char *command, char *reply
     }
     reply[0] = 0;
   } else if (memcmp(command, "filter", 6) == 0 && StrHelper::isBlank(&command[6])) {
-    sprintf(reply, "> 1byte %s, data %s, public %s",
+    sprintf(reply, "> 1byte %s, data %s, public %s, advert %uh, flow %s, autoflow %s",
             _filter_prefs.filter_1byte ? "on" : "off",
             _filter_prefs.filter_data ? "on" : "off",
-            _filter_prefs.filter_public ? "on" : "off");
+            _filter_prefs.filter_public ? "on" : "off",
+            (unsigned)_filter_prefs.advert_hours,
+            _filter_prefs.flow.enabled ? "on" : "off",
+            _filter_prefs.flow.automatic ? "on" : "off");
   } else if (matchCommand(command, "filter advert", &advert_arg)) {
     uint16_t hours;
     if (!*advert_arg) {

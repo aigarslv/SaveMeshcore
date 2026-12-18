@@ -1,6 +1,6 @@
 #pragma once
 
-// Original PQ-mesh flow limiter by PQ (perquna), MIT, see license.txt.
+// Adapted from the PQ-mesh flow limiter by PQ (perquna), MIT licence; see licenses/PQ-mesh-license.txt and licenses/README.md.
 // https://github.com/perquna/pq-mesh/blob/pqmesh-pq3.1/examples/simple_repeater/FlowLimiter.h
 // SaveMeshcore adaptation: flood REQ and ANON_REQ only, optional autoflow,
 // compact RAM-only state. No ACL bonuses, reporting or packet modifications.
