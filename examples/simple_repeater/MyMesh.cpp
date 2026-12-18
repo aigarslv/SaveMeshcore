@@ -599,6 +599,14 @@ bool MyMesh::allowPacketForward(const mesh::Packet *packet) {
     MESH_DEBUG_PRINTLN("allowPacketForward: Public channel packet filtered");
     return false;
   }
+  // Last forwarding gate. Local reception and self-originated adverts
+  // do not spend a forwarding allowance.
+  if (packet->isRouteFlood() && packet->getPayloadType() == PAYLOAD_TYPE_ADVERT) {
+    static_assert(PUB_KEY_SIZE == 32, "Review advert key format");
+    if (packet->payload_len < PUB_KEY_SIZE + 4 + SIGNATURE_SIZE) return false;
+    return _advert_bloom.admit(packet->payload, self_id.pub_key,
+                               _filter_prefs.advert_hours, millis());
+  }
   return true;
 }
 
@@ -1444,6 +1452,7 @@ void MyMesh::handleFilterCommand(const char* name, const char* arg, uint8_t& set
 }
 
 void MyMesh::handleCommand(uint32_t sender_timestamp, char *command, char *reply) {
+  const char* advert_arg;
   if (region_load_active) {
     if (StrHelper::isBlank(command)) {  // empty/blank line, signal to terminate 'load' operation
       region_map = temp_map;  // copy over the temp instance as new current map
@@ -1527,6 +1536,22 @@ void MyMesh::handleCommand(uint32_t sender_timestamp, char *command, char *reply
             _filter_prefs.filter_1byte ? "on" : "off",
             _filter_prefs.filter_data ? "on" : "off",
             _filter_prefs.filter_public ? "on" : "off");
+  } else if (matchCommand(command, "filter advert", &advert_arg)) {
+    uint16_t hours;
+    if (!*advert_arg) {
+      sprintf(reply, "> filter advert %u", (unsigned)_filter_prefs.advert_hours);
+    } else if (!savemesh::AdvertBloom::parseHours(advert_arg, &hours)) {
+      strcpy(reply, "Error: filter advert requires 24-254 hours");
+    } else {
+      const uint8_t previous = _filter_prefs.advert_hours;
+      _filter_prefs.advert_hours = (uint8_t)hours;
+      if (previous != hours && !_filter_prefs.save(_fs)) {
+        _filter_prefs.advert_hours = previous;
+        strcpy(reply, "Error - could not save filter settings");
+      } else {
+        sprintf(reply, "OK - filter advert %u", (unsigned)hours);
+      }
+    }
   } else if (memcmp(command, "filter 1byte", 12) == 0 && (command[12] == 0 || command[12] == ' ')) {
     handleFilterCommand("1byte", &command[12], _filter_prefs.filter_1byte, reply);
   } else if (memcmp(command, "filter data", 11) == 0 && (command[11] == 0 || command[11] == ' ')) {
@@ -1548,6 +1573,7 @@ void MyMesh::handleCommand(uint32_t sender_timestamp, char *command, char *reply
 }
 
 void MyMesh::loop() {
+  _advert_bloom.tick(millis());
 #ifdef WITH_BRIDGE
   bridge.loop();
 #endif

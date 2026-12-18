@@ -15,7 +15,7 @@ TEST(FilterPrefs, FreshDeviceGetsDefaultsAndWritesFile) {
   EXPECT_EQ(p.filter_1byte, 1);
   EXPECT_EQ(p.filter_data, 1);
   EXPECT_EQ(p.filter_public, 0);
-  EXPECT_EQ(sidecar(fs), "{f_1byte:1,f_data:1,f_public:0,f_ver:2}");
+  EXPECT_EQ(sidecar(fs), "{f_1byte:1,f_data:1,f_public:0,f_ver:2,f_adv:40}");
 }
 
 TEST(FilterPrefs, StockPrefsWithoutFilterKeysKeepDefaults) {
@@ -62,7 +62,7 @@ TEST(FilterPrefs, SaveAndReloadRoundTrip) {
   p.filter_data = 0;
   p.filter_public = 1;
   ASSERT_TRUE(p.save(&fs));
-  EXPECT_EQ(sidecar(fs), "{f_1byte:0,f_data:0,f_public:1,f_ver:2}");
+  EXPECT_EQ(sidecar(fs), "{f_1byte:0,f_data:0,f_public:1,f_ver:2,f_adv:40}");
 
   FilterPrefs q;
   q.begin(&fs);
@@ -79,7 +79,7 @@ TEST(FilterPrefs, OldSidecarWithoutVersionForcesOneByteOnOnce) {
   EXPECT_EQ(p.filter_1byte, 1);
   EXPECT_EQ(p.filter_data, 0);
   EXPECT_EQ(p.filter_public, 1);
-  EXPECT_EQ(sidecar(fs), "{f_1byte:1,f_data:0,f_public:1,f_ver:2}");
+  EXPECT_EQ(sidecar(fs), "{f_1byte:1,f_data:0,f_public:1,f_ver:2,f_adv:40}");
 }
 
 TEST(FilterPrefs, OneByteOffSurvivesRebootAfterMigration) {
@@ -172,7 +172,7 @@ TEST(FloodMaxAdvert, FreshInstallGetsThree) {
   FilterPrefs p;
   uint8_t v = 8;
   EXPECT_EQ(bootAdvert(fs, p, v), 3);
-  EXPECT_EQ(sidecar(fs), "{f_1byte:1,f_data:1,f_public:0,f_ver:3}");
+  EXPECT_EQ(sidecar(fs), "{f_1byte:1,f_data:1,f_public:0,f_ver:3,f_adv:40}");
 }
 
 TEST(FloodMaxAdvert, ExistingV2With8BecomesThree) {
@@ -183,7 +183,7 @@ TEST(FloodMaxAdvert, ExistingV2With8BecomesThree) {
   EXPECT_EQ(bootAdvert(fs, p, v), 3);
   EXPECT_EQ(p.version, 3);
   EXPECT_EQ(p.filter_1byte, 0);   // v2 step does not run again
-  EXPECT_EQ(sidecar(fs), "{f_1byte:0,f_data:1,f_public:0,f_ver:3}");
+  EXPECT_EQ(sidecar(fs), "{f_1byte:0,f_data:1,f_public:0,f_ver:3,f_adv:40}");
 }
 
 TEST(FloodMaxAdvert, StricterValuesAreKept) {
@@ -246,4 +246,52 @@ TEST(FloodMaxAdvert, FailedNodePrefsSaveRetriesNextBoot) {
 int main(int argc, char** argv) {
   ::testing::InitGoogleTest(&argc, argv);
   return RUN_ALL_TESTS();
+}
+
+TEST(AdvertBloom, MigrationAndPersistence) {
+  MockFS fs;
+  fs.files[FILTER_PREFS_FILE] = "{f_1byte:1,f_data:1,f_public:1,f_ver:3}";
+  FilterPrefs p;
+  p.begin(&fs);
+  EXPECT_EQ(p.advert_hours, 40);
+  p.advert_hours = 24;
+  ASSERT_TRUE(p.save(&fs));
+  FilterPrefs q;
+  q.begin(&fs);
+  EXPECT_EQ(q.advert_hours, 24);
+  EXPECT_EQ(q.filter_public, 1);
+  EXPECT_FALSE(q.floodMaxAdvertPending());
+}
+
+TEST(AdvertBloom, Limits) {
+  uint16_t h;
+  for (auto s : {"0","23","255","-1","off","24h","65536","24 1"})
+    EXPECT_FALSE(savemesh::AdvertBloom::parseHours(s, &h));
+  for (auto s : {"24","40","254","48 "})
+    EXPECT_TRUE(savemesh::AdvertBloom::parseHours(s, &h));
+}
+
+TEST(AdvertBloom, BoundariesAndIdentity) {
+  const uint32_t H = 3600000;
+  uint8_t a[32]{}, b[32]{}, local[32]{};
+  b[31] = 1;
+  for (unsigned h : {24u,40u,254u}) {
+    savemesh::AdvertBloom f;
+    ASSERT_TRUE(f.admit(a, local, h, H-1));
+    EXPECT_FALSE(f.admit(a, local, h, H));
+    EXPECT_TRUE(f.admit(b, local, h, H));
+    EXPECT_FALSE(f.admit(a, local, h, (h+1)*H-2));
+    EXPECT_TRUE(f.admit(a, local, h, (h+1)*H));
+  }
+}
+
+TEST(AdvertBloom, RolloverAndLiveSetting) {
+  const uint32_t H = 3600000;
+  const uint32_t start = UINT32_MAX - H;
+  uint8_t a[32]{}, local[32]{};
+  savemesh::AdvertBloom f;
+  EXPECT_TRUE(f.admit(a, local, 40, start));
+  EXPECT_FALSE(f.admit(a, local, 24, start + 23*H));
+  EXPECT_FALSE(f.admit(a, local, 40, start + 25*H));
+  EXPECT_TRUE(f.admit(a, local, 24, start + 25*H));
 }

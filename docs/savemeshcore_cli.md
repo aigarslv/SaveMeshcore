@@ -106,3 +106,18 @@ Before this release the filter covered only flood packets. It now also covers di
 
 On/off arguments are case-insensitive and ignore trailing spaces, so
 `filter data ON` and `filter data on ` both work.
+
+### Flood advert relay interval
+
+Use `filter advert` to read the current value and `filter advert 40` to set it.
+The bare `filter` status line does not show this interval; use `filter advert`.
+Default 40 hours, range 24–254 whole hours. Zero and off are rejected.
+The interval applies to forwarding incoming flood adverts from the same
+public key across all scopes and node types. Local reception and this
+repeater's own advert timers are unchanged. The hop cap still applies.
+
+The 8 KiB aging Bloom filter remembers admissions to forwarding, even if a
+queued transmission later fails. Repeats do not extend the interval. Hourly
+aging adds up to one hour. Bloom collisions can occasionally suppress a new
+origin or delay a repeat further. Changes take effect against existing
+history. The setting persists across reboots, but history restarts empty.

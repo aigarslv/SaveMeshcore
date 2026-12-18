@@ -90,6 +90,7 @@ class MyMesh : public mesh::Mesh, public CommonCLICallbacks {
   bool _logging;
   NodePrefs _prefs;
   FilterPrefs _filter_prefs;
+  savemesh::AdvertBloom _advert_bloom;
   ClientACL  acl;
   ReplyEchoGuard _reply_echo;
   CommonCLI _cli;

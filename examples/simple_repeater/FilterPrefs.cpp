@@ -41,6 +41,8 @@ bool FilterPrefs::loadFile(FILESYSTEM* fs, const char* filename, ConfigSerialize
 }
 
 void FilterPrefs::sanitise() {
+  if (advert_hours < 24 || advert_hours > 254)
+    advert_hours = savemesh::AdvertBloom::DefaultHours;
   filter_1byte = filter_1byte ? 1 : 0;
   filter_data = filter_data ? 1 : 0;
   filter_public = filter_public ? 1 : 0;
