@@ -41,6 +41,7 @@ jobs:
           - T_Beam_S3_Supreme_SX1262_repeater # ESP32-S3, PMU charge LED
           - Minewsemi_me25ls01_repeater # nRF52, boot blue LED
           - muzi_base_uno_repeater      # nRF52, active-low boot LED
+          - Xiao_nrf52_repeater         # nRF52, active-low TX LED (shared nRF52 pin restore)
 
     steps:
       - name: Clone Repo
