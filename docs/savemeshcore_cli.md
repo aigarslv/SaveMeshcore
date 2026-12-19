@@ -115,7 +115,7 @@ Before this release the filter covered only flood packets. It now also covers di
 **Modes:**
 
 - `off`: every LED the firmware drives stays dark.
-- `charging`: only charging LEDs may be lit. No supported board has a charging LED that the firmware drives (solar and USB charging LEDs are wired to the charger), so today this behaves like `off` for firmware-driven LEDs. The charging LEDs stay on in all three modes.
+- `charging`: keeps the firmware-controlled charging LEDs. Currently only the T-Beam SX1262, SX1276 and S3 Supreme have one (the PMU charge LED), and `off` turns it off there. Charging LEDs wired in hardware (most solar and USB boards) cannot be controlled by firmware and stay lit in every mode. All other LEDs stay dark.
 - `on`: stock MeshCore behavior.
 
 **Note:** `off` and `charging` suppress these LEDs. The radio transmit hooks still run, so fans, front-end modules and boost pins work as before.
@@ -125,13 +125,17 @@ Before this release the filter covered only flood packets. It now also covers di
 - `lilygo_tbeam_1w` (its own `LED_PIN`), `meshnology_w12` (NeoPixel) and `lilygo_techo_card` (NeoPixel) in their transmit hooks.
 - `thinknode_m5` (blue LED on the PCA9557 I/O expander, forced off when LEDs are turned off), `rpi_picow` (`LED_BUILTIN`) and `wio_wm1110` (`LED_RED`) in their transmit hooks.
 - `dfrobot_lorawan_esp32s3`: the `PIN_LED` that `begin()` lights is turned off as soon as the saved setting is applied.
+- `wio_wm1110`: the green power indicator (`LED_GREEN`) lit at boot is turned off when the saved setting is applied. `on` restores it.
+- `minewsemi_me25ls01`: the blue LED (`LED_PIN`) switched on in `initVariant()` is turned off the same way.
+- `muzi_base`: the green LED is active-low, and stock `begin()` writes LOW, which lights it. `off` and `charging` write HIGH to switch it off. `on` keeps the stock behaviour, so the LED is lit (this looks like an upstream polarity bug and is not changed here).
+- `lilygo_tbeam_SX1262`, `lilygo_tbeam_SX1276` and `lilygo_tbeam_supreme_SX1262`: the PMU charge LED is set to off by `filter led off`. `on` and `charging` restore the stock mode (driven by the charger).
 - SenseCAP Solar: the white heartbeat pulse, the blue TX LED, and the steady white LED during `start ota`. With LEDs off, `start ota` does not light white. The BLE advertisement and the CLI reply still show that OTA started.
 
 **Not covered:**
 
 | LED | Boards | Reason |
 |---|---|---|
-| Boot-time LEDs | Boards that switch an LED on in their own `begin()` (except `dfrobot_lorawan_esp32s3`, see above) | They are lit from power-up until the saved setting is read, and stay as stock firmware leaves them unless the board handles it. |
+| Boot-time LEDs | Boards that switch an LED on in their own `begin()` (except the boards listed above) | They are lit from power-up until the saved setting is read, and stay as stock firmware leaves them unless the board handles it. |
 | Hardware-driven LEDs | Charger, solar and USB charging LEDs, Bluetooth or BLE status LEDs wired to the chip | Firmware does not control them. Charging LEDs stay on, which is intended. |
 | LEDs set by other board hooks | Boards whose hook drives an LED other than `P_LORA_TX_LED` (for example the `LED_BLUE` writes on `ikoka_nano_nrf` and `ikoka_stick_nrf`, which only switch that LED off) | They are not changed by this setting. |
 

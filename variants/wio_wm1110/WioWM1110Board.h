@@ -17,6 +17,10 @@ public:
   void begin();
 
 #if defined(LED_GREEN)
+  // The green power indicator is lit in variant init and begin(), before the saved setting is known.
+  void onLedsEnabledChanged(bool enabled) override {
+    digitalWrite(LED_GREEN, enabled ? HIGH : LOW);
+  }
   void onBeforeTransmit() override {
     if (ledsEnabled()) digitalWrite(LED_RED, HIGH);
   }

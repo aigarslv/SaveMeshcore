@@ -68,6 +68,13 @@ public:
     NRF52Board::powerOff();
   }
 
+  #ifdef LED_PIN
+  // The blue LED is switched on in initVariant(), before the saved setting is known.
+  void onLedsEnabledChanged(bool enabled) override {
+    digitalWrite(LED_PIN, enabled ? HIGH : LOW);
+  }
+  #endif
+
   #if defined(P_LORA_TX_LED)
   void onBeforeTransmit() override {
     digitalWrite(P_LORA_TX_LED, HIGH);// turn TX LED on
@@ -76,4 +83,4 @@ public:
     digitalWrite(P_LORA_TX_LED, LOW); // turn TX LED off
   }
 #endif
-};
+};

@@ -71,6 +71,10 @@ inline bool parseLedMode(const char* arg, uint8_t* value) {
   return false;
 }
 
+// Maps an LED mode (0 = off, 1 = on, 2 = charging) to the board flags.
+inline bool ledsEnabledForMode(uint8_t mode) { return mode == 1; }
+inline bool chargingLedEnabledForMode(uint8_t mode) { return mode == 1 || mode == 2; }
+
 inline bool parseOnOff(const char* arg, uint8_t* value) {
   const char* end = arg + strlen(arg);
   while (end > arg && isTrailingBlank(end[-1])) end--;

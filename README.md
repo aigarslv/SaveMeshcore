@@ -46,7 +46,7 @@ The full SaveMeshcore command reference is in [docs/savemeshcore_cli.md](./docs/
 | `filter public off` | | Disables the Public channel filter. |
 | `filter public` | | Shows whether the Public channel filter is on or off. |
 | `filter led off` | Off | Turns off every LED the firmware drives, to save battery. New installs and upgrades start with LEDs off, until you run `filter led on`. See [LED coverage](docs/savemeshcore_cli.md#filter-the-leds) for the boards and LEDs it controls. |
-| `filter led charging` | | Same as `off` for firmware-driven LEDs. Charging LEDs (solar, USB) are hardware-driven and stay on in every mode. |
+| `filter led charging` | | Keeps firmware-controlled charging LEDs, currently only the T-Beam SX1262, SX1276 and S3 Supreme PMU charge LED. All other LEDs stay dark. Charging LEDs wired in hardware (most solar and USB boards) stay lit in every mode. |
 | `filter led on` | | Stock MeshCore LED behavior: the TX LED, the NeoPixel TX LED, and on SenseCAP Solar the white heartbeat and the steady white LED during `start ota`. |
 | `filter led` | | Shows the LED mode: `off`, `charging` or `on`. |
 | `filter advert <0\|off\|23-254>` | 40 | Minimum hours between forwards of flood adverts from the same public key. Applies to forwarding incoming flood adverts only; the hop cap still applies. `0` or `off` disables the interval, frees about 8 KB of RAM and stops the hourly aging; adverts are then limited only by the hop cap and the other filters. Setting a non-zero value again after `0` takes effect after a reboot. A reboot clears the history. `filter advert` and the bare `filter` status line show the value (`off`, or `40h`, with `(reboot)` while a reboot is pending). |
