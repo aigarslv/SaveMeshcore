@@ -36,6 +36,7 @@ jobs:
           - Tenstar_C3_sx1262_repeater  # ESP32-C3, NeoPixel TX LED
           - Heltec_t114_repeater        # nRF52, active-low TX LED
           - ikoka_nano_nrf_22dbm_repeater # nRF52, active-low LED
+          - ThinkNode_M5_Repeater       # ESP32-S3, TX LED on I2C expander
 
     steps:
       - name: Clone Repo

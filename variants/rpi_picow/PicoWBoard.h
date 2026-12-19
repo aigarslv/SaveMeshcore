@@ -20,7 +20,7 @@ public:
   void attachDynamicPrefs(KeyValueStore* prefs) { }  // no-op
 
   void onBeforeTransmit() override {
-    digitalWrite(LED_BUILTIN, HIGH);   // turn TX LED on
+    if (ledsEnabled()) digitalWrite(LED_BUILTIN, HIGH);   // turn TX LED on
   }
 
   void onAfterTransmit() override {

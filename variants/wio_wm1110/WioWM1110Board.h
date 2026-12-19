@@ -18,7 +18,7 @@ public:
 
 #if defined(LED_GREEN)
   void onBeforeTransmit() override {
-    digitalWrite(LED_RED, HIGH);
+    if (ledsEnabled()) digitalWrite(LED_RED, HIGH);
   }
   void onAfterTransmit() override {
     digitalWrite(LED_RED, LOW);

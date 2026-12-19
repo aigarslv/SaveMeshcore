@@ -123,6 +123,7 @@ Before this release the filter covered only flood packets. It now also covers di
 - The TX LED on every board that defines `P_LORA_TX_LED` (the generic TX LED path). The pin is returned to its level from before the transmit hook, so active-high and active-low LEDs both work.
 - The white NeoPixel TX LED on ESP32 boards that define `P_LORA_TX_NEOPIXEL_LED`.
 - `lilygo_tbeam_1w` (its own `LED_PIN`), `meshnology_w12` (NeoPixel) and `lilygo_techo_card` (NeoPixel) in their transmit hooks.
+- `thinknode_m5` (blue LED on the PCA9557 I/O expander, forced off when LEDs are turned off), `rpi_picow` (`LED_BUILTIN`) and `wio_wm1110` (`LED_RED`) in their transmit hooks.
 - `dfrobot_lorawan_esp32s3`: the `PIN_LED` that `begin()` lights is turned off as soon as the saved setting is applied.
 - SenseCAP Solar: the white heartbeat pulse, the blue TX LED, and the steady white LED during `start ota`. With LEDs off, `start ota` does not light white. The BLE advertisement and the CLI reply still show that OTA started.
 

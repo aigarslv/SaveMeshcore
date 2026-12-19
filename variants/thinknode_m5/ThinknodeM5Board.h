@@ -16,9 +16,12 @@ public:
   const char* getManufacturerName() const override ;
 
   void onBeforeTransmit() override {
-    expander.digitalWrite(EXP_PIN_LED, HIGH);   // turn TX LED on
+    if (ledsEnabled()) expander.digitalWrite(EXP_PIN_LED, HIGH);   // turn TX LED on
   }
   void onAfterTransmit() override {
     expander.digitalWrite(EXP_PIN_LED, LOW);   // turn TX LED off
+  }
+  void onLedsEnabledChanged(bool enabled) override {
+    if (!enabled) expander.digitalWrite(EXP_PIN_LED, LOW);   // blue LED is on the I2C expander
   }
 };
