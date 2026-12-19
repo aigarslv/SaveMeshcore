@@ -182,16 +182,12 @@ TEST(FilterLed, UnknownValueIsSanitisedToOff) {
   EXPECT_EQ(p.filter_led, 0);
 }
 
-TEST(FilterLed, ChargingModeRoundTrips) {
+TEST(FilterLed, MissingKeyIsOff) {
   MockFS fs;
+  fs.files[FILTER_PREFS_FILE] = "{f_ver:3}";
   FilterPrefs p;
   p.begin(&fs);
-  p.filter_led = 2;
-  EXPECT_TRUE(p.save(&fs));
-  EXPECT_NE(sidecar(fs).find(",f_led:2}"), std::string::npos);
-  FilterPrefs again;
-  again.begin(&fs);
-  EXPECT_EQ(again.filter_led, 2);
+  EXPECT_EQ(p.filter_led, 0);
 }
 
 TEST(FilterLed, FailedSaveKeepsOldFile) {

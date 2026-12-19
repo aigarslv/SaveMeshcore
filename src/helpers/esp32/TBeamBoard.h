@@ -122,7 +122,7 @@ public:
 #endif
   void begin();
 
-  // "filter led off" turns the PMU charge LED off; on/charging restore the stock mode.
+  // "filter led off" turns the PMU charge LED off; on restores the stock mode.
   void onChargingLedEnabledChanged(bool enabled) override {
     if (PMU) PMU->setChargingLedMode(enabled ? XPOWERS_CHG_LED_CTRL_CHG : XPOWERS_CHG_LED_OFF);
   }

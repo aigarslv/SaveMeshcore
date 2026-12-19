@@ -383,7 +383,7 @@ TEST(CliParse, FilterLedCommand) {
   EXPECT_TRUE(savemesh::matchCommand("filter led", "filter led", &arg));
   EXPECT_STREQ(arg, "");
   EXPECT_TRUE(savemesh::matchCommand("filter led on", "filter led", &arg));
-  EXPECT_TRUE(savemesh::parseLedMode(arg, &v));
+  EXPECT_TRUE(savemesh::parseOnOff(arg, &v));
   EXPECT_EQ(v, 1);
   EXPECT_TRUE(savemesh::matchCommand("filter led  ON", "filter led", &arg));
   EXPECT_TRUE(savemesh::parseOnOff(arg, &v));
@@ -392,14 +392,11 @@ TEST(CliParse, FilterLedCommand) {
   EXPECT_TRUE(savemesh::parseOnOff(arg, &v));
   EXPECT_EQ(v, 0);
   EXPECT_TRUE(savemesh::matchCommand("filter led maybe", "filter led", &arg));
-  EXPECT_FALSE(savemesh::parseLedMode(arg, &v));
-  EXPECT_TRUE(savemesh::matchCommand("filter led Charging ", "filter led", &arg));
-  EXPECT_TRUE(savemesh::parseLedMode(arg, &v));
-  EXPECT_EQ(v, 2);
-  EXPECT_TRUE(savemesh::parseLedMode("off", &v));
+  EXPECT_FALSE(savemesh::parseOnOff(arg, &v));
+  EXPECT_TRUE(savemesh::parseOnOff("off", &v));
   EXPECT_EQ(v, 0);
-  EXPECT_FALSE(savemesh::parseLedMode("charge", &v));
-  EXPECT_FALSE(savemesh::parseLedMode("", &v));
+  EXPECT_FALSE(savemesh::parseOnOff("maybe", &v));
+  EXPECT_FALSE(savemesh::parseOnOff("", &v));
   EXPECT_FALSE(savemesh::matchCommand("filter ledx", "filter led", &arg));
   EXPECT_FALSE(savemesh::matchCommand("filter ledon", "filter led", &arg));
 }
@@ -407,10 +404,7 @@ TEST(CliParse, FilterLedCommand) {
 TEST(CliParse, LedModeFlags) {
   EXPECT_FALSE(savemesh::ledsEnabledForMode(0));
   EXPECT_TRUE(savemesh::ledsEnabledForMode(1));
-  EXPECT_FALSE(savemesh::ledsEnabledForMode(2));
-  EXPECT_FALSE(savemesh::chargingLedEnabledForMode(0));
-  EXPECT_TRUE(savemesh::chargingLedEnabledForMode(1));
-  EXPECT_TRUE(savemesh::chargingLedEnabledForMode(2));
+  EXPECT_FALSE(savemesh::ledsEnabledForMode(2));  // unknown values are off
 }
 
 int main(int argc, char** argv) {

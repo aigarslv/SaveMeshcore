@@ -98,7 +98,7 @@ public:
   virtual void onLedsEnabledChanged(bool enabled) { /* no op */ }
 
   // Firmware-controlled charging LED (e.g. a PMU charge LED), separate from
-  // ledsEnabled() so "filter led charging" can keep it while the rest is dark.
+  // ledsEnabled() so a board can drive it through its own hook.
   // Default on (stock behaviour).
   bool chargingLedEnabled() const { return _charging_led_enabled; }
   void setChargingLedEnabled(bool enabled) { _charging_led_enabled = enabled; onChargingLedEnabledChanged(enabled); }
