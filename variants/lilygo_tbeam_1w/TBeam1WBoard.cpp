@@ -47,7 +47,7 @@ void TBeam1WBoard::fanTaskThunk(void* arg) {
 }
 
 void TBeam1WBoard::onBeforeTransmit() {
-  digitalWrite(LED_PIN, HIGH);  // TX LED on
+  if (ledsEnabled()) digitalWrite(LED_PIN, HIGH);  // TX LED on
   portENTER_CRITICAL(&_fan_mux);
   _tx_active = true;
   if (_mode == FAN_AUTO && !_stopped) {

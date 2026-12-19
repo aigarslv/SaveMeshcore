@@ -1121,7 +1121,7 @@ void MyMesh::begin(FILESYSTEM *fs) {
   _cli.loadPrefs(_fs);
   repairRepeaterPrefs();
   _filter_prefs.begin(_fs);
-  _led_board->setLedsEnabled(_filter_prefs.filter_led);
+  _led_board->setLedsEnabled(_filter_prefs.filter_led == 1);
   if (_filter_prefs.advert_hours != 0 && !_advert_bloom.allocate(millis())) {
     MESH_DEBUG_PRINTLN("filter advert: no memory for the advert table, interval disabled");
   }
@@ -1462,6 +1462,35 @@ void MyMesh::handleFilterCommand(const char* name, const char* arg, uint8_t& set
   }
 }
 
+static const char* ledModeName(uint8_t mode) {
+  return mode == 1 ? "on" : (mode == 2 ? "charging" : "off");
+}
+
+void MyMesh::handleLedCommand(const char* arg, char* reply) {
+  while (*arg == ' ') arg++;
+  if (*arg == 0) {
+    sprintf(reply, "> filter led %s", ledModeName(_filter_prefs.filter_led));
+    return;
+  }
+
+  uint8_t value;
+  if (!savemesh::parseLedMode(arg, &value)) {
+    strcpy(reply, "Error, must be: on, off or charging");
+    return;
+  }
+
+  if (_filter_prefs.filter_led != value) {
+    uint8_t previous = _filter_prefs.filter_led;
+    _filter_prefs.filter_led = value;
+    if (!_filter_prefs.save(_fs)) {
+      _filter_prefs.filter_led = previous;  // keep RAM and flash in agreement
+      strcpy(reply, "Error - could not save filter settings");
+      return;
+    }
+  }
+  sprintf(reply, "OK - filter led %s", ledModeName(value));
+}
+
 void MyMesh::handleCommand(uint32_t sender_timestamp, char *command, char *reply) {
   const char* advert_arg;
   if (region_load_active) {
@@ -1557,7 +1586,7 @@ void MyMesh::handleCommand(uint32_t sender_timestamp, char *command, char *reply
             _filter_prefs.flow.enabled ? "on" : "off",
             _filter_prefs.flow.automatic ? "on" : "off",
             sweep_text,
-            _filter_prefs.filter_led ? "on" : "off");
+            ledModeName(_filter_prefs.filter_led));
   } else if (matchCommand(command, "filter advert", &advert_arg)) {
     uint16_t hours;
     if (!*advert_arg) {
@@ -1589,8 +1618,8 @@ void MyMesh::handleCommand(uint32_t sender_timestamp, char *command, char *reply
   } else if (memcmp(command, "filter public", 13) == 0 && (command[13] == 0 || command[13] == ' ')) {
     handleFilterCommand("public", &command[13], _filter_prefs.filter_public, reply);
   } else if (memcmp(command, "filter led", 10) == 0 && (command[10] == 0 || command[10] == ' ')) {
-    handleFilterCommand("led", &command[10], _filter_prefs.filter_led, reply);
-    _led_board->setLedsEnabled(_filter_prefs.filter_led);   // also after a failed save, so the board matches the setting
+    handleLedCommand(&command[10], reply);
+    _led_board->setLedsEnabled(_filter_prefs.filter_led == 1);   // also after a failed save, so the board matches the setting
   } else if (memcmp(command, "discover.neighbors", 18) == 0) {
     const char* sub = command + 18;
     while (*sub == ' ') sub++;

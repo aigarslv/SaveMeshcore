@@ -108,22 +108,29 @@ Before this release the filter covered only flood packets. It now also covers di
 - `filter led`
 - `filter led on`
 - `filter led off`
+- `filter led charging`
 
 **Default:** `off`, for new installs and for upgrades from builds without this setting. LEDs draw battery, so they stay dark unless you turn them on.
 
-**Note:** `off` suppresses these LEDs. The radio transmit hooks still run, so fans, front-end modules and boost pins work as before.
+**Modes:**
+
+- `off`: every LED the firmware drives stays dark.
+- `charging`: only charging LEDs may be lit. No supported board has a charging LED that the firmware drives (solar and USB charging LEDs are wired to the charger), so today this behaves like `off` for firmware-driven LEDs. The charging LEDs stay on in all three modes.
+- `on`: stock MeshCore behavior.
+
+**Note:** `off` and `charging` suppress these LEDs. The radio transmit hooks still run, so fans, front-end modules and boost pins work as before.
 
 - The TX LED on every board that defines `P_LORA_TX_LED` (the generic TX LED path). The pin is returned to its level from before the transmit hook, so active-high and active-low LEDs both work.
 - The white NeoPixel TX LED on ESP32 boards that define `P_LORA_TX_NEOPIXEL_LED`.
+- `lilygo_tbeam_1w` (its own `LED_PIN`), `meshnology_w12` (NeoPixel) and `lilygo_techo_card` (NeoPixel) in their transmit hooks.
+- `dfrobot_lorawan_esp32s3`: the `PIN_LED` that `begin()` lights is turned off as soon as the saved setting is applied.
 - SenseCAP Solar: the white heartbeat pulse, the blue TX LED, and the steady white LED during `start ota`. With LEDs off, `start ota` does not light white. The BLE advertisement and the CLI reply still show that OTA started.
 
 **Not covered:**
 
 | LED | Boards | Reason |
 |---|---|---|
-| Boot-time LEDs | For example `dfrobot_lorawan_esp32s3` (`PIN_LED` set high in `begin()`) and boards that switch an LED on in their own `begin()` | They are lit before the saved setting is read, so they stay as stock firmware leaves them until the board turns them off. |
-| TX LED not on `P_LORA_TX_LED` | `lilygo_tbeam_1w` (its own `LED_PIN` in the transmit hook) | The generic path does not know that pin. |
-| NeoPixel on other paths | `lilygo_techo_card` | Uses its own board code, not the ESP32 NeoPixel TX hook. |
+| Boot-time LEDs | Boards that switch an LED on in their own `begin()` (except `dfrobot_lorawan_esp32s3`, see above) | They are lit from power-up until the saved setting is read, and stay as stock firmware leaves them unless the board handles it. |
 | Hardware-driven LEDs | Charger, solar and USB charging LEDs, Bluetooth or BLE status LEDs wired to the chip | Firmware does not control them. Charging LEDs stay on, which is intended. |
 | LEDs set by other board hooks | Boards whose hook drives an LED other than `P_LORA_TX_LED` (for example the `LED_BLUE` writes on `ikoka_nano_nrf` and `ikoka_stick_nrf`, which only switch that LED off) | They are not changed by this setting. |
 

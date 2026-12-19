@@ -55,6 +55,22 @@ inline char lowerAscii(char c) {
 
 // Parses "on" or "off" for the filter commands. Case-insensitive; trailing
 // spaces, tabs and line endings are ignored. Returns false for anything else.
+// LED mode for "filter led": 0 = off, 1 = on, 2 = charging.
+inline bool parseLedMode(const char* arg, uint8_t* value) {
+  const char* end = arg + strlen(arg);
+  while (end > arg && isTrailingBlank(end[-1])) end--;
+  size_t len = (size_t)(end - arg);
+
+  char word[9] = {0};
+  if (len == 0 || len >= sizeof(word)) return false;
+  for (size_t i = 0; i < len; i++) word[i] = lowerAscii(arg[i]);
+
+  if (strcmp(word, "on") == 0) { *value = 1; return true; }
+  if (strcmp(word, "off") == 0) { *value = 0; return true; }
+  if (strcmp(word, "charging") == 0) { *value = 2; return true; }
+  return false;
+}
+
 inline bool parseOnOff(const char* arg, uint8_t* value) {
   const char* end = arg + strlen(arg);
   while (end > arg && isTrailingBlank(end[-1])) end--;

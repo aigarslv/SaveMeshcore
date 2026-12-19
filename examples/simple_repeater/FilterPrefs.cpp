@@ -87,7 +87,7 @@ void FilterPrefs::sanitise() {
   filter_1byte = filter_1byte ? 1 : 0;
   filter_data = filter_data ? 1 : 0;
   filter_public = filter_public ? 1 : 0;
-  filter_led = filter_led ? 1 : 0;
+  if (filter_led > 2) filter_led = 0;   // unknown value: stay dark
 }
 
 void FilterPrefs::begin(FILESYSTEM* fs) {
