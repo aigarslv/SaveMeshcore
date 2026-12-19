@@ -208,7 +208,7 @@ jobs:
           release=$(gh api --paginate "repos/${GITHUB_REPOSITORY}/releases?per_page=100" \
             | jq -c --arg tag "$RELEASE_TAG" '.[] | select(.tag_name == $tag and .draft)' | head -n 1)
           if [[ -z "$release" ]]; then
-            body="Official MeshCore repeater firmware ${RELEASE_VERSION} with the SaveMeshcore filters (\`filter 1byte\`, \`filter data\`, \`filter public\`).
+            body="Official MeshCore repeater firmware with the SaveMeshcore filters (\`filter 1byte\`, \`filter data\`, \`filter public\`).
           See the README for commands, enforced settings, and defaults. Repeater firmware only."
             release=$(gh api -X POST "repos/${GITHUB_REPOSITORY}/releases" \
               -f tag_name="$RELEASE_TAG" -f name="$RELEASE_NAME" -f body="$body" \
