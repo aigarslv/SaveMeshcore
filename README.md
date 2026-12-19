@@ -35,7 +35,7 @@ The full SaveMeshcore command reference is in [docs/savemeshcore_cli.md](./docs/
 
 | Command | Default | Behavior |
 | --- | --- | --- |
-| `filter` | | Shows the state of all filters in one line, for example `> 1byte on, data on, public off, advert 40h, flow on, autoflow on, sweep 10/60m`. |
+| `filter` | | Shows the state of all filters in one line, for example `> 1byte on, data on, public off, advert 40h, flow on, autoflow on, sweep 10/60m, led off`. |
 | `filter 1byte on` | On | Stops forwarding flood packets that use 1-byte hashes, including at zero hops, and direct packets that use 1-byte hashes and have at least one hop. Floods from default-configured 1-byte clients are therefore not relayed at all, so set the client to 2-byte or 3-byte path hashes. `TRACE` is never dropped, so traceroutes keep working. No other payload type is exempt. One-byte floods are also dropped on receipt, before local processing, so a one-byte client can log in only when it already knows a zero-hop direct route. Two-byte and three-byte clients remain unaffected. |
 | `filter 1byte off` | | Disables the 1-byte filter. The setting is saved and survives reboots, including firmware updates. |
 | `filter 1byte` | | Shows whether the 1-byte filter is on or off. |
@@ -45,6 +45,9 @@ The full SaveMeshcore command reference is in [docs/savemeshcore_cli.md](./docs/
 | `filter public on` | Off | Stops forwarding group messages (`GRP_TXT` and `GRP_DATA`) on the default **Public** channel. |
 | `filter public off` | | Disables the Public channel filter. |
 | `filter public` | | Shows whether the Public channel filter is on or off. |
+| `filter led off` | Off | Keeps the repeater LEDs dark to save battery. New installs and upgrades start with LEDs off, until you run `filter led on`. See [LED coverage](docs/savemeshcore_cli.md#filter-the-leds) for the boards and LEDs it controls. |
+| `filter led on` | | Allows the TX LED, the NeoPixel TX LED, and on SenseCAP Solar the white heartbeat and the steady white LED during `start ota`. |
+| `filter led` | | Shows whether the LEDs are on or off. |
 | `filter advert <0\|off\|23-254>` | 40 | Minimum hours between forwards of flood adverts from the same public key. Applies to forwarding incoming flood adverts only; the hop cap still applies. `0` or `off` disables the interval, frees about 8 KB of RAM and stops the hourly aging; adverts are then limited only by the hop cap and the other filters. Setting a non-zero value again after `0` takes effect after a reboot. A reboot clears the history. `filter advert` and the bare `filter` status line show the value (`off`, or `40h`, with `(reboot)` while a reboot is pending). |
 | `filter flow` | | Shows the flood request limiter setting. |
 | `filter flow on` | On | Limits forwarded flood `REQ` and `ANON_REQ` packets per flow. Direct traffic, replies, Public channel and group traffic are unchanged. |
