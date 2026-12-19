@@ -110,6 +110,7 @@ void SenseCapSolarBoard::whiteLedHeartbeatOff() {
 // arithmetic. Called from loop(); frozen while the OTA steady-on owns the LED.
 void SenseCapSolarBoard::updateWhiteStatusLed() {
   if (white_led_ota_active_) return;
+  if (!ledsEnabled()) return;   // "filter led off": no heartbeat
 
   const uint32_t now = millis();
   const uint32_t elapsed = (uint32_t)(now - white_led_last_pulse_at_);
@@ -139,8 +140,25 @@ bool SenseCapSolarBoard::startOTAUpdate(const char *id, char reply[]) {
   if (started) {
     white_led_ota_active_ = true;
     whiteLedHeartbeatOff();
-    digitalWrite(LED_WHITE, LED_STATE_ON);
+    if (ledsEnabled()) digitalWrite(LED_WHITE, LED_STATE_ON);   // stays dark with "filter led off"
   }
   return started;
+}
+
+// Called by the repeater once the saved "filter led" setting is loaded and
+// whenever it changes.
+void SenseCapSolarBoard::onLedsEnabledChanged(bool enabled) {
+  if (!enabled) {
+    if (white_led_pulse_active_) whiteLedHeartbeatOff();   // release the PWM only if it is running
+    white_led_pulse_active_ = false;
+    digitalWrite(LED_WHITE, LOW);
+#ifdef LED_BLUE
+    digitalWrite(LED_BLUE, LOW);
+#endif
+  } else if (white_led_ota_active_) {
+    digitalWrite(LED_WHITE, LED_STATE_ON);   // OTA indicator was suppressed while off
+  } else {
+    white_led_last_pulse_at_ = millis();   // restart the 5 s heartbeat cycle
+  }
 }
 #endif  // SENSECAP_SOLAR_WHITE_LED

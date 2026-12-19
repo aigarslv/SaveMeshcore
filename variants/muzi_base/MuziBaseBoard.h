@@ -25,6 +25,12 @@ public:
   MuziBaseBoard() : NRF52Board(MUZI_BASE_OTA_NAME) {}
   void begin();
 
+  // begin() writes LOW to the active-low LED, which lights it (stock behaviour,
+  // kept for "on"). Any other mode writes HIGH to switch it off.
+  void onLedsEnabledChanged(bool enabled) override {
+    digitalWrite(LED_PIN, enabled ? LOW : HIGH);
+  }
+
   #define BATTERY_SAMPLES 8
 
   uint16_t getBattMilliVolts() override {

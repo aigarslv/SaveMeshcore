@@ -34,6 +34,7 @@ public:
   uint8_t filter_1byte = 1;   // drop multi-hop flood packets with 1-byte path hashes
   uint8_t filter_data = 1;    // drop payload types 0x06, 0x0C-0x0E, 0x0F
   uint8_t filter_public = 0;  // drop group messages on the default Public channel
+  uint8_t filter_led = 0;     // 0 = off, 1 = on (stock behavior), 2 = charging (only charging LEDs); default off to save battery
   uint8_t advert_hours = savemesh::AdvertBloom::DefaultHours;
   savemesh::FlowSettings flow;
   // "10/60m" or "off"; out needs 16 bytes.
@@ -83,6 +84,7 @@ protected:
     def("fl_as", flow.anonSeconds);
     def("fl_st", flow.sweepTargets);
     def("fl_sm", flow.sweepMinutes);
+    def("f_led", filter_led);   // appended last; a file without it means off
   }
 
 private:

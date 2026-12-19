@@ -57,7 +57,7 @@ bool FilterPrefs::loadComplete(FILESYSTEM* fs, const char* filename) {
 
 bool FilterPrefs::sameValues(const FilterPrefs& o) const {
   return filter_1byte == o.filter_1byte && filter_data == o.filter_data &&
-         filter_public == o.filter_public && advert_hours == o.advert_hours &&
+         filter_public == o.filter_public && filter_led == o.filter_led && advert_hours == o.advert_hours &&
          version == o.version && flow.enabled == o.flow.enabled &&
          flow.automatic == o.flow.automatic && flow.reqBurst == o.flow.reqBurst &&
          flow.reqSeconds == o.flow.reqSeconds && flow.anonBurst == o.flow.anonBurst &&
@@ -87,6 +87,7 @@ void FilterPrefs::sanitise() {
   filter_1byte = filter_1byte ? 1 : 0;
   filter_data = filter_data ? 1 : 0;
   filter_public = filter_public ? 1 : 0;
+  if (filter_led > 2) filter_led = 0;   // unknown value: stay dark
 }
 
 void FilterPrefs::begin(FILESYSTEM* fs) {

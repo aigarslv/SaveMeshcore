@@ -29,6 +29,19 @@ jobs:
           - wio_wm1110_repeater         # LR1110 (nRF52)
           - Tbeam_SX1276_repeater       # SX1276 (ESP32)
           - ThinkNode_M8_repeater       # nRF52, fixed in platformio.local.ini
+          - SenseCap_Solar_repeater     # nRF52, LED heartbeat
+          - LilyGo_TBeam_1W_repeater    # ESP32-S3, fan + LED
+          - meshnology_w12_repeater     # LED
+          - LilyGo_T-Echo_Card_repeater # nRF52, NeoPixel
+          - Tenstar_C3_sx1262_repeater  # ESP32-C3, NeoPixel TX LED
+          - Heltec_t114_repeater        # nRF52, active-low TX LED
+          - ikoka_nano_nrf_22dbm_repeater # nRF52, active-low LED
+          - ThinkNode_M5_Repeater       # ESP32-S3, TX LED on I2C expander
+          - Tbeam_SX1262_repeater       # ESP32, PMU charge LED
+          - T_Beam_S3_Supreme_SX1262_repeater # ESP32-S3, PMU charge LED
+          - Minewsemi_me25ls01_repeater # nRF52, boot blue LED
+          - muzi_base_uno_repeater      # nRF52, active-low boot LED
+          - Xiao_nrf52_repeater         # nRF52, active-low TX LED (shared nRF52 pin restore)
 
     steps:
       - name: Clone Repo

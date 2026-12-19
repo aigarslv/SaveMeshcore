@@ -15,7 +15,7 @@ TEST(FilterPrefs, FreshDeviceGetsDefaultsAndWritesFile) {
   EXPECT_EQ(p.filter_1byte, 1);
   EXPECT_EQ(p.filter_data, 1);
   EXPECT_EQ(p.filter_public, 0);
-  EXPECT_EQ(sidecar(fs), "{f_1byte:1,f_data:1,f_public:0,f_ver:2,f_adv:40,fl_on:1,fl_auto:1,fl_rb:3,fl_rs:60,fl_ab:4,fl_as:150,fl_st:10,fl_sm:60}");
+  EXPECT_EQ(sidecar(fs), "{f_1byte:1,f_data:1,f_public:0,f_ver:2,f_adv:40,fl_on:1,fl_auto:1,fl_rb:3,fl_rs:60,fl_ab:4,fl_as:150,fl_st:10,fl_sm:60,f_led:0}");
 }
 
 TEST(FilterPrefs, StockPrefsWithoutFilterKeysKeepDefaults) {
@@ -62,7 +62,7 @@ TEST(FilterPrefs, SaveAndReloadRoundTrip) {
   p.filter_data = 0;
   p.filter_public = 1;
   ASSERT_TRUE(p.save(&fs));
-  EXPECT_EQ(sidecar(fs), "{f_1byte:0,f_data:0,f_public:1,f_ver:2,f_adv:40,fl_on:1,fl_auto:1,fl_rb:3,fl_rs:60,fl_ab:4,fl_as:150,fl_st:10,fl_sm:60}");
+  EXPECT_EQ(sidecar(fs), "{f_1byte:0,f_data:0,f_public:1,f_ver:2,f_adv:40,fl_on:1,fl_auto:1,fl_rb:3,fl_rs:60,fl_ab:4,fl_as:150,fl_st:10,fl_sm:60,f_led:0}");
 
   FilterPrefs q;
   q.begin(&fs);
@@ -79,7 +79,7 @@ TEST(FilterPrefs, OldSidecarWithoutVersionForcesOneByteOnOnce) {
   EXPECT_EQ(p.filter_1byte, 1);
   EXPECT_EQ(p.filter_data, 0);
   EXPECT_EQ(p.filter_public, 1);
-  EXPECT_EQ(sidecar(fs), "{f_1byte:1,f_data:0,f_public:1,f_ver:2,f_adv:40,fl_on:1,fl_auto:1,fl_rb:3,fl_rs:60,fl_ab:4,fl_as:150,fl_st:10,fl_sm:60}");
+  EXPECT_EQ(sidecar(fs), "{f_1byte:1,f_data:0,f_public:1,f_ver:2,f_adv:40,fl_on:1,fl_auto:1,fl_rb:3,fl_rs:60,fl_ab:4,fl_as:150,fl_st:10,fl_sm:60,f_led:0}");
 }
 
 TEST(FilterPrefs, OneByteOffSurvivesRebootAfterMigration) {
@@ -147,6 +147,68 @@ TEST(FilterPrefs, ReportsFailedSave) {
   EXPECT_FALSE(p.save(&fs));
 }
 
+TEST(FilterLed, DefaultsToOffOnFreshInstall) {
+  MockFS fs;
+  FilterPrefs p;
+  p.begin(&fs);
+  EXPECT_EQ(p.filter_led, 0);
+}
+
+TEST(FilterLed, MissingKeyInExistingFileMeansOff) {
+  MockFS fs;
+  fs.files[FILTER_PREFS_FILE] = "{f_1byte:1,f_data:1,f_public:0,f_ver:3}";
+  FilterPrefs p;
+  p.begin(&fs);
+  EXPECT_EQ(p.filter_led, 0);
+}
+
+TEST(FilterLed, OnRoundTripsThroughSaveAndBegin) {
+  MockFS fs;
+  FilterPrefs p;
+  p.begin(&fs);
+  p.filter_led = 1;
+  ASSERT_TRUE(p.save(&fs));
+  EXPECT_NE(sidecar(fs).find(",f_led:1}"), std::string::npos);
+  FilterPrefs again;
+  again.begin(&fs);
+  EXPECT_EQ(again.filter_led, 1);
+}
+
+TEST(FilterLed, UnknownValueIsSanitisedToOff) {
+  MockFS fs;
+  fs.files[FILTER_PREFS_FILE] = "{f_ver:3,f_led:7}";
+  FilterPrefs p;
+  p.begin(&fs);
+  EXPECT_EQ(p.filter_led, 0);
+}
+
+TEST(FilterLed, ChargingModeRoundTrips) {
+  MockFS fs;
+  FilterPrefs p;
+  p.begin(&fs);
+  p.filter_led = 2;
+  EXPECT_TRUE(p.save(&fs));
+  EXPECT_NE(sidecar(fs).find(",f_led:2}"), std::string::npos);
+  FilterPrefs again;
+  again.begin(&fs);
+  EXPECT_EQ(again.filter_led, 2);
+}
+
+TEST(FilterLed, FailedSaveKeepsOldFile) {
+  MockFS fs;
+  FilterPrefs p;
+  p.begin(&fs);
+  const std::string before = sidecar(fs);
+  fs.fail_writes = true;
+  p.filter_led = 1;
+  EXPECT_FALSE(p.save(&fs));
+  EXPECT_EQ(sidecar(fs), before);
+  fs.fail_writes = false;
+  FilterPrefs again;
+  again.begin(&fs);
+  EXPECT_EQ(again.filter_led, 0);
+}
+
 // Mirrors the MyMesh boot sequence: FilterPrefs::begin, then the node-prefs step.
 static uint8_t bootAdvert(MockFS& fs, FilterPrefs& p, uint8_t& flood_max_advert, bool* saved = nullptr) {
   p.begin(&fs);
@@ -172,7 +234,7 @@ TEST(FloodMaxAdvert, FreshInstallGetsThree) {
   FilterPrefs p;
   uint8_t v = 8;
   EXPECT_EQ(bootAdvert(fs, p, v), 3);
-  EXPECT_EQ(sidecar(fs), "{f_1byte:1,f_data:1,f_public:0,f_ver:3,f_adv:40,fl_on:1,fl_auto:1,fl_rb:3,fl_rs:60,fl_ab:4,fl_as:150,fl_st:10,fl_sm:60}");
+  EXPECT_EQ(sidecar(fs), "{f_1byte:1,f_data:1,f_public:0,f_ver:3,f_adv:40,fl_on:1,fl_auto:1,fl_rb:3,fl_rs:60,fl_ab:4,fl_as:150,fl_st:10,fl_sm:60,f_led:0}");
 }
 
 TEST(FloodMaxAdvert, ExistingV2With8BecomesThree) {
@@ -183,7 +245,7 @@ TEST(FloodMaxAdvert, ExistingV2With8BecomesThree) {
   EXPECT_EQ(bootAdvert(fs, p, v), 3);
   EXPECT_EQ(p.version, 3);
   EXPECT_EQ(p.filter_1byte, 0);   // v2 step does not run again
-  EXPECT_EQ(sidecar(fs), "{f_1byte:0,f_data:1,f_public:0,f_ver:3,f_adv:40,fl_on:1,fl_auto:1,fl_rb:3,fl_rs:60,fl_ab:4,fl_as:150,fl_st:10,fl_sm:60}");
+  EXPECT_EQ(sidecar(fs), "{f_1byte:0,f_data:1,f_public:0,f_ver:3,f_adv:40,fl_on:1,fl_auto:1,fl_rb:3,fl_rs:60,fl_ab:4,fl_as:150,fl_st:10,fl_sm:60,f_led:0}");
 }
 
 TEST(FloodMaxAdvert, StricterValuesAreKept) {
@@ -727,7 +789,7 @@ TEST(LoginSweep, CliLimitsAndPersistence) {
 static const char* kTmp = FILTER_PREFS_TMP;
 
 static const char* kUserFile =
-    "{f_1byte:1,f_data:1,f_public:1,f_ver:3,f_adv:72,fl_on:0,fl_auto:1,fl_rb:3,fl_rs:60,fl_ab:4,fl_as:150,fl_st:10,fl_sm:60}";
+    "{f_1byte:1,f_data:1,f_public:1,f_ver:3,f_adv:72,fl_on:0,fl_auto:1,fl_rb:3,fl_rs:60,fl_ab:4,fl_as:150,fl_st:10,fl_sm:60,f_led:0}";
 
 static void expectUserConfig(MockFS& fs) {
   FilterPrefs q;

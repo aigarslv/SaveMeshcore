@@ -122,6 +122,11 @@ public:
 #endif
   void begin();
 
+  // "filter led off" turns the PMU charge LED off; on/charging restore the stock mode.
+  void onChargingLedEnabledChanged(bool enabled) override {
+    if (PMU) PMU->setChargingLedMode(enabled ? XPOWERS_CHG_LED_CTRL_CHG : XPOWERS_CHG_LED_OFF);
+  }
+
   #ifndef TBEAM_SUPREME_SX1262
   void onBeforeTransmit() override{
     digitalWrite(P_LORA_TX_LED, LOW);   // turn TX LED on - invert pin for SX1276

@@ -12,4 +12,5 @@ public:
 
   void begin();
   const char* getManufacturerName() const override;
+  void onLedsEnabledChanged(bool enabled) override;
 };

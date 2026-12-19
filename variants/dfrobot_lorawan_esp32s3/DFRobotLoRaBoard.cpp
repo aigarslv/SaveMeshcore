@@ -15,6 +15,11 @@ void DFRobotLoRaBoard::begin() {
   ESP32Board::begin();
 }
 
+// begin() lights PIN_LED before the saved setting is known. Apply it here.
+void DFRobotLoRaBoard::onLedsEnabledChanged(bool enabled) {
+  digitalWrite(PIN_LED, enabled ? HIGH : LOW);
+}
+
 const char* DFRobotLoRaBoard::getManufacturerName() const {
   return "DFRobot LoRaWAN ESP32-S3";
 }

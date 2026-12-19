@@ -90,6 +90,23 @@ public:
   // Called from the example main loops. Lets a board feed its watchdog and
   // run periodic housekeeping. Default no-op.
   virtual void loop() { /* no op */ }
+
+  // Master switch for the status/TX LEDs (SaveMeshcore "filter led"). Default
+  // on, so firmwares that never call setLedsEnabled() behave as before.
+  bool ledsEnabled() const { return _leds_enabled; }
+  void setLedsEnabled(bool enabled) { _leds_enabled = enabled; onLedsEnabledChanged(enabled); }
+  virtual void onLedsEnabledChanged(bool enabled) { /* no op */ }
+
+  // Firmware-controlled charging LED (e.g. a PMU charge LED), separate from
+  // ledsEnabled() so "filter led charging" can keep it while the rest is dark.
+  // Default on (stock behaviour).
+  bool chargingLedEnabled() const { return _charging_led_enabled; }
+  void setChargingLedEnabled(bool enabled) { _charging_led_enabled = enabled; onChargingLedEnabledChanged(enabled); }
+  virtual void onChargingLedEnabledChanged(bool enabled) { /* no op */ }
+
+private:
+  bool _leds_enabled = true;
+  bool _charging_led_enabled = true;
 };
 
 /**

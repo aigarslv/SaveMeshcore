@@ -32,6 +32,7 @@ public:
   // existing board.loop() call (mesh::MainBoard::loop() is a no-op by default).
   void loop() override;
   bool startOTAUpdate(const char *id, char reply[]) override;
+  void onLedsEnabledChanged(bool enabled) override;
 #endif
 
 #if defined(P_LORA_TX_LED)
