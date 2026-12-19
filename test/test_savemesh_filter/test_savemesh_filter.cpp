@@ -377,6 +377,26 @@ TEST(SaveMeshFilter, ReplyHashSize) {
   EXPECT_EQ(savemesh::replyHashSize(9, 9), 3);
 }
 
+TEST(CliParse, FilterLedCommand) {
+  const char* arg;
+  uint8_t v = 9;
+  EXPECT_TRUE(savemesh::matchCommand("filter led", "filter led", &arg));
+  EXPECT_STREQ(arg, "");
+  EXPECT_TRUE(savemesh::matchCommand("filter led on", "filter led", &arg));
+  EXPECT_TRUE(savemesh::parseOnOff(arg, &v));
+  EXPECT_EQ(v, 1);
+  EXPECT_TRUE(savemesh::matchCommand("filter led  ON", "filter led", &arg));
+  EXPECT_TRUE(savemesh::parseOnOff(arg, &v));
+  EXPECT_EQ(v, 1);
+  EXPECT_TRUE(savemesh::matchCommand("filter led Off ", "filter led", &arg));
+  EXPECT_TRUE(savemesh::parseOnOff(arg, &v));
+  EXPECT_EQ(v, 0);
+  EXPECT_TRUE(savemesh::matchCommand("filter led maybe", "filter led", &arg));
+  EXPECT_FALSE(savemesh::parseOnOff(arg, &v));
+  EXPECT_FALSE(savemesh::matchCommand("filter ledx", "filter led", &arg));
+  EXPECT_FALSE(savemesh::matchCommand("filter ledon", "filter led", &arg));
+}
+
 int main(int argc, char** argv) {
   ::testing::InitGoogleTest(&argc, argv);
   return RUN_ALL_TESTS();

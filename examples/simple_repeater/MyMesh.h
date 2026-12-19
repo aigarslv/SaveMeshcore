@@ -90,6 +90,7 @@ class MyMesh : public mesh::Mesh, public CommonCLICallbacks {
   bool _logging;
   NodePrefs _prefs;
   FilterPrefs _filter_prefs;
+  mesh::MainBoard* _led_board;
   savemesh::AdvertBloom _advert_bloom;   // table allocated in begin() only when the advert interval is on
   void formatAdvertSetting(char* out, size_t size, const char* fmt) const;
   savemesh::RequestFlow _request_flow;

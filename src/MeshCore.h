@@ -90,6 +90,15 @@ public:
   // Called from the example main loops. Lets a board feed its watchdog and
   // run periodic housekeeping. Default no-op.
   virtual void loop() { /* no op */ }
+
+  // Master switch for the status/TX LEDs (SaveMeshcore "filter led"). Default
+  // on, so firmwares that never call setLedsEnabled() behave as before.
+  bool ledsEnabled() const { return _leds_enabled; }
+  void setLedsEnabled(bool enabled) { _leds_enabled = enabled; onLedsEnabledChanged(enabled); }
+  virtual void onLedsEnabledChanged(bool enabled) { /* no op */ }
+
+private:
+  bool _leds_enabled = true;
 };
 
 /**

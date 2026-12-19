@@ -1043,6 +1043,7 @@ MyMesh::MyMesh(mesh::MainBoard &board, mesh::Radio &radio, mesh::MillisecondCloc
       , bridge(&_prefs, _mgr, &rtc)
 #endif
 {
+  _led_board = &board;
   last_millis = 0;
   uptime_millis = 0;
   next_local_advert = next_flood_advert = 0;
@@ -1120,6 +1121,7 @@ void MyMesh::begin(FILESYSTEM *fs) {
   _cli.loadPrefs(_fs);
   repairRepeaterPrefs();
   _filter_prefs.begin(_fs);
+  _led_board->setLedsEnabled(_filter_prefs.filter_led);
   if (_filter_prefs.advert_hours != 0 && !_advert_bloom.allocate(millis())) {
     MESH_DEBUG_PRINTLN("filter advert: no memory for the advert table, interval disabled");
   }
@@ -1547,14 +1549,15 @@ void MyMesh::handleCommand(uint32_t sender_timestamp, char *command, char *reply
     formatAdvertSetting(advert_text, sizeof(advert_text), "%uh");
     char sweep_text[16];
     _filter_prefs.formatSweep(sweep_text, sizeof(sweep_text));
-    sprintf(reply, "> 1byte %s, data %s, public %s, advert %s, flow %s, autoflow %s, sweep %s",
+    sprintf(reply, "> 1byte %s, data %s, public %s, advert %s, flow %s, autoflow %s, sweep %s, led %s",
             _filter_prefs.filter_1byte ? "on" : "off",
             _filter_prefs.filter_data ? "on" : "off",
             _filter_prefs.filter_public ? "on" : "off",
             advert_text,
             _filter_prefs.flow.enabled ? "on" : "off",
             _filter_prefs.flow.automatic ? "on" : "off",
-            sweep_text);
+            sweep_text,
+            _filter_prefs.filter_led ? "on" : "off");
   } else if (matchCommand(command, "filter advert", &advert_arg)) {
     uint16_t hours;
     if (!*advert_arg) {
@@ -1585,6 +1588,9 @@ void MyMesh::handleCommand(uint32_t sender_timestamp, char *command, char *reply
     handleFilterCommand("data", &command[11], _filter_prefs.filter_data, reply);
   } else if (memcmp(command, "filter public", 13) == 0 && (command[13] == 0 || command[13] == ' ')) {
     handleFilterCommand("public", &command[13], _filter_prefs.filter_public, reply);
+  } else if (memcmp(command, "filter led", 10) == 0 && (command[10] == 0 || command[10] == ' ')) {
+    handleFilterCommand("led", &command[10], _filter_prefs.filter_led, reply);
+    _led_board->setLedsEnabled(_filter_prefs.filter_led);   // also after a failed save, so the board matches the setting
   } else if (memcmp(command, "discover.neighbors", 18) == 0) {
     const char* sub = command + 18;
     while (*sub == ' ') sub++;
