@@ -106,8 +106,8 @@ Before this release the filter covered only flood packets. It now also covers di
 #### Filter the LEDs
 **Usage:**
 - `filter led`
-- `filter led on`
-- `filter led off`
+- `filter led on` (reply: `OK - LEDs enabled`)
+- `filter led off` (reply: `OK - LEDs disabled`)
 
 **Default:** `off`, for new installs and for upgrades from builds without this setting. LEDs draw battery, so they stay dark unless you turn them on.
 

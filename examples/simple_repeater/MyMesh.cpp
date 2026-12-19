@@ -1494,7 +1494,7 @@ void MyMesh::handleLedCommand(const char* arg, char* reply) {
       return;
     }
   }
-  sprintf(reply, "OK - filter led %s", ledModeName(value));
+  strcpy(reply, value ? "OK - LEDs enabled" : "OK - LEDs disabled");
 }
 
 void MyMesh::handleCommand(uint32_t sender_timestamp, char *command, char *reply) {
