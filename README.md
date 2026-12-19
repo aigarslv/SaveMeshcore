@@ -3,7 +3,7 @@
 This fork follows the latest official MeshCore repeater release and adds configurable packet filtering to repeater firmware. It does not follow the upstream development branches. 
 SaveMeshcore is for **repeater firmware only**. The patch changes only `examples/simple_repeater`, and this fork builds and checks only repeater targets. For companion, room server, or sensor firmware, use official MeshCore.
 
-The filter commands are available only in repeater firmware. Changes are saved immediately and remain active after reboot. Run a command without `on` or `off` to show its current state.
+The filter commands are available only in repeater firmware. Changes are saved immediately and remain active after reboot; the one exception is turning `filter advert` back on after `0`, which takes effect after a reboot. Run a command without a value to show its current state.
 
 ### Enforced repeater settings
 
@@ -39,7 +39,7 @@ The full SaveMeshcore command reference is in [docs/savemeshcore_cli.md](./docs/
 | `filter 1byte on` | On | Stops forwarding flood packets that use 1-byte hashes, including at zero hops, and direct packets that use 1-byte hashes and have at least one hop. Floods from default-configured 1-byte clients are therefore not relayed at all, so set the client to 2-byte or 3-byte path hashes. `TRACE` is never dropped, so traceroutes keep working. No other payload type is exempt. One-byte floods are also dropped on receipt, before local processing, so a one-byte client can log in only when it already knows a zero-hop direct route. Two-byte and three-byte clients remain unaffected. |
 | `filter 1byte off` | | Disables the 1-byte filter. The setting is saved and survives reboots, including firmware updates. |
 | `filter 1byte` | | Shows whether the 1-byte filter is on or off. |
-| `filter data on` | On | Stops forwarding payload types `0x06` (`GRP_DATA`), `0x0C`–`0x0E` (reserved unsigned types), and `0x0F` (`RAW_CUSTOM`), in flood and direct routing. |
+| `filter data on` | On | Stops forwarding payload types `0x06` (`GRP_DATA`), `0x0C`–`0x0E` (reserved unsigned types), and `0x0F` (`RAW_CUSTOM`), in flood and direct routing. Matching packets are discarded as soon as they are received, before local processing. |
 | `filter data off` | | Disables the data payload filter. |
 | `filter data` | | Shows whether the data payload filter is on or off. |
 | `filter public on` | Off | Stops forwarding group messages (`GRP_TXT` and `GRP_DATA`) on the default **Public** channel. |
@@ -66,20 +66,24 @@ This is a default, not an enforced setting. The stock MeshCore default is `8`; S
 
 ### CLI examples
 
-Enable all filters:
+Restore the default filters:
 
 ```text
 filter 1byte on
 filter data on
-filter public on
+filter advert 40
+filter flow on
 ```
 
-Disable all filters:
+`filter public` stays off by default, so the Public channel is always forwarded. `filter public on` is available for operators who need it.
+
+Turn the filters off:
 
 ```text
 filter 1byte off
 filter data off
-filter public off
+filter advert off
+filter flow off
 ```
 
 Check all filters in one request, which is handy over LoRa:
@@ -121,13 +125,11 @@ The check runs only for group packets whose hash byte is `0x11`. Every other pac
 
 ### Firmware releases
 
-Ready-to-flash firmware for every repeater board is published on the [Releases page](https://github.com/aigarslv/SaveMeshcore/releases). Automatic upstream releases use `repeater-vX.Y.Z-savemesh`, where `vX.Y.Z` is the official MeshCore repeater version. SaveMeshcore-only fixes use immutable revision tags such as `repeater-v1.18.0-savemesh.1`, `.2`, and so on; published tags are never moved.
+Ready-to-flash firmware for every repeater board is published on the [Releases page](https://github.com/aigarslv/SaveMeshcore/releases). Release tags have the form `repeater-vX.Y.Z-savemesh`. The version number is SaveMeshcore's own, and the release notes name the official MeshCore version it is based on: for example `repeater-v1.19.1-savemesh` is based on MeshCore v1.19.0. Published tags are never moved.
 
-A release is published only after every repeater target builds and its artifacts are verified. A failed or interrupted release remains missing or in draft state, and the daily sync retries it even when its tag already exists.
+Releases are made manually. Pushing a release tag builds every repeater target, and the release is published only after all of them build and the files are verified. A failed or interrupted release stays in draft state and can be re-run for the same tag.
 
-When MeshCore publishes a new official repeater release, the fork merges it, creates the matching tag, and builds all repeater boards automatically.
-
-GitHub switches off scheduled workflows in a public repository after 60 days without activity, and MeshCore sometimes goes 60 days between releases. To keep the daily check running, a monthly **Keepalive** workflow adds an empty commit if `main` has been quiet for 20 days or more. It also re-enables the update check if GitHub has already disabled it.
+There is no scheduled job. When MeshCore publishes a new official repeater release, the maintainer merges it and starts the release. The **Sync upstream repeater release** and **Keepalive** workflows still exist, but they run only when started by hand.
 
 ### Firmware upgrade compatibility
 
@@ -135,7 +137,9 @@ The filter settings are stored in their own file, `/savemesh_prefs`, separate fr
 
 Older SaveMeshcore builds stored these settings in `/prefs.json`. On first boot, this build copies them into `/savemesh_prefs` automatically.
 
-The automatic release updater checks each new release for upstream implementations using the same filter settings or commands. It also stops if upstream assigns one of the reserved payload IDs `0x0C`-`0x0E`, because SaveMeshcore currently blocks those IDs. Either condition requires manual review before updating, preventing the fork from silently combining incompatible behavior. You can then review the official implementation and move to clean upstream firmware without erasing the device.
+Settings stored in `/prefs.json`, such as `flood.max.advert 3`, are official MeshCore settings and stay as they are after moving to official firmware.
+
+The upstream sync workflow checks each new release for upstream implementations of the `filter 1byte`, `filter data` or `filter public` settings or commands. It also stops if upstream assigns one of the reserved payload IDs `0x0C`-`0x0E`, because SaveMeshcore currently blocks those IDs. Either condition requires manual review before updating, preventing the fork from silently combining incompatible behavior. You can then review the official implementation and move to clean upstream firmware without erasing the device.
 
 ## Credits
 
