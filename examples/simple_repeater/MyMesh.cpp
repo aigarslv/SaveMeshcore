@@ -1463,12 +1463,13 @@ void MyMesh::handleFilterCommand(const char* name, const char* arg, uint8_t& set
 }
 
 static const char* ledModeName(uint8_t mode) {
-  return mode == 1 ? "on" : (mode == 2 ? "charging" : "off");
+  return mode == 1 ? "on" : "off";
 }
 
 void MyMesh::applyLedMode() {
-  _led_board->setChargingLedEnabled(savemesh::chargingLedEnabledForMode(_filter_prefs.filter_led));
-  _led_board->setLedsEnabled(savemesh::ledsEnabledForMode(_filter_prefs.filter_led));
+  bool enabled = savemesh::ledsEnabledForMode(_filter_prefs.filter_led);
+  _led_board->setChargingLedEnabled(enabled);
+  _led_board->setLedsEnabled(enabled);
 }
 
 void MyMesh::handleLedCommand(const char* arg, char* reply) {
@@ -1479,8 +1480,8 @@ void MyMesh::handleLedCommand(const char* arg, char* reply) {
   }
 
   uint8_t value;
-  if (!savemesh::parseLedMode(arg, &value)) {
-    strcpy(reply, "Error, must be: on, off or charging");
+  if (!savemesh::parseOnOff(arg, &value)) {
+    strcpy(reply, "Error, must be: on or off");
     return;
   }
 
