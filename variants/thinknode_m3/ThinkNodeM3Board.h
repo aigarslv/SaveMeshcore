@@ -19,7 +19,7 @@ public:
 
 #ifdef P_LORA_TX_LED
   void onBeforeTransmit() override {
-    digitalWrite(P_LORA_TX_LED, LED_STATE_ON);  // turn TX LED on
+    digitalWrite(P_LORA_TX_LED, ledsEnabled() ? LED_STATE_ON : !LED_STATE_ON);  // turn TX LED on
   }
   void onAfterTransmit() override {
     digitalWrite(P_LORA_TX_LED, !LED_STATE_ON); // turn TX LED off

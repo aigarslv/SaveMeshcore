@@ -129,7 +129,7 @@ public:
 
   #ifndef TBEAM_SUPREME_SX1262
   void onBeforeTransmit() override{
-    digitalWrite(P_LORA_TX_LED, LOW);   // turn TX LED on - invert pin for SX1276
+    digitalWrite(P_LORA_TX_LED, ledsEnabled() ? LOW : HIGH);   // turn TX LED on - invert pin for SX1276
   }
   void onAfterTransmit() override{
     digitalWrite(P_LORA_TX_LED, HIGH);   // turn TX LED off - invert pin for SX1276

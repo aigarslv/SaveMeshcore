@@ -86,6 +86,9 @@ private:
   static_assert(sizeof(Sweep) == 28, "Check sweep memory budget");
   Sweep sweep[SweepSlots]{};
   enum : uint8_t { Used = 128, Anonymous = 64, Samples = 63 };
+  // Kept shorter than the 0x40000000 ms gap after which gcra() restarts a flow.
+  static constexpr uint32_t IdleMillis = 24UL * 60 * 60 * 1000;
+  static constexpr uint32_t SweepMaxMillis = 1440UL * 60 * 1000;
 
   static bool regular(Entry& e, uint32_t gap) {
     unsigned n = e.flags & Samples;
@@ -106,6 +109,25 @@ private:
 
 public:
   void clear() { memset(table, 0, sizeof(table)); memset(sweep, 0, sizeof(sweep)); }
+
+  // Occupied flow entries and login sweep rows, for tests and diagnostics.
+  unsigned flowsInUse() const { unsigned n = 0; for (auto& r : table) n += r.flags != 0; return n; }
+  unsigned sweepRowsInUse() const { unsigned n = 0; for (auto& r : sweep) n += r.count != 0; return n; }
+
+  // Housekeeping, about once an hour. Frees flow entries that carry no debt and
+  // have been idle for a day, and login sweep rows whose window cannot still be
+  // open (the longest window is 1440 minutes). Freed entries behave like new
+  // ones, so this never changes what is forwarded. Elapsed time uses uint32
+  // subtraction, so it is safe across the millis() rollover.
+  void expire(uint32_t now) {
+    for (auto& row : table) {
+      if (!row.flags) continue;
+      if ((int32_t)(row.due - now) <= 0 && now - row.last >= IdleMillis) row = Entry{};
+    }
+    for (auto& row : sweep) {
+      if (row.count && now - row.start >= SweepMaxMillis) row = Sweep{};
+    }
+  }
 
   // Call once per distinct eligible request at the final forwarding gate.
   template<class PacketT>
@@ -182,8 +204,8 @@ private:
     uint32_t idleAge = 0, anyAge = 0;
     bool found = false;
     for (auto& row : table) {
-      // Only a full clear creates empty slots. Entries are never deleted.
-      if (!row.flags) { slot = &row; break; }
+      // expire() can leave gaps, so keep scanning for an existing flow.
+      if (!row.flags) { if (!slot) slot = &row; continue; }
       if ((row.flags & (Used | Anonymous)) == kind &&
           memcmp(row.id, packet->payload, len) == 0) {
         slot = &row;

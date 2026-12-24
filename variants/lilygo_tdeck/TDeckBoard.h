@@ -14,7 +14,7 @@ public:
 
   #ifdef P_LORA_TX_LED
     void onBeforeTransmit() override{
-      digitalWrite(P_LORA_TX_LED, LOW); // turn TX LED on - invert pin for SX1276
+      digitalWrite(P_LORA_TX_LED, ledsEnabled() ? LOW : HIGH); // turn TX LED on - invert pin for SX1276
     }
 
     void onAfterTransmit() override{

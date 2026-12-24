@@ -116,6 +116,7 @@ class MyMesh : public mesh::Mesh, public CommonCLICallbacks {
 #endif
   CayenneLPP telemetry;
   unsigned long set_radio_at, revert_radio_at;
+  unsigned long _next_flow_expire = 0;   // hourly RequestFlow::expire()
   float pending_freq;
   float pending_bw;
   uint8_t pending_sf;

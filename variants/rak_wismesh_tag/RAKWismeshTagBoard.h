@@ -15,7 +15,7 @@ public:
 
 #if defined(P_LORA_TX_LED) && defined(LED_STATE_ON)
   void onBeforeTransmit() override {
-    digitalWrite(P_LORA_TX_LED, LED_STATE_ON);   // turn TX LED on
+    digitalWrite(P_LORA_TX_LED, ledsEnabled() ? LED_STATE_ON : !LED_STATE_ON);   // turn TX LED on
   }
   void onAfterTransmit() override {
     digitalWrite(P_LORA_TX_LED, !LED_STATE_ON);   // turn TX LED off
@@ -51,7 +51,7 @@ public:
 
     // set led on and wait for button release before poweroff
     #ifdef LED_PIN
-    digitalWrite(LED_PIN, HIGH);
+    if (ledsEnabled()) digitalWrite(LED_PIN, HIGH);   // confirmation LED only when LEDs are on
     #endif
     #ifdef BUTTON_PIN
     // wismesh tag uses LOW to indicate button is pressed, wait until it goes HIGH to indicate it was released
