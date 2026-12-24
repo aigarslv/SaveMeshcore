@@ -1653,6 +1653,10 @@ void MyMesh::formatAdvertSetting(char* out, size_t size, const char* fmt) const 
 
 void MyMesh::loop() {
   if (_advert_bloom.active()) _advert_bloom.tick(millis());
+  if (millisHasNowPassed(_next_flow_expire)) {   // hourly housekeeping, no airtime
+    _request_flow.expire(millis());
+    _next_flow_expire = futureMillis(60UL * 60 * 1000);
+  }
 #ifdef WITH_BRIDGE
   bridge.loop();
 #endif

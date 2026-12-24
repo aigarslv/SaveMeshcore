@@ -955,3 +955,246 @@ TEST(TransactionalSave, ValidTmpDeviceIsNeverFresh) {
   fs.files[kTmp] = kUserFile;   // main never written or lost
   expectUserConfig(fs);
 }
+
+// A leftover or damaged backup must never block saves. readFailed describes
+// the main file only.
+
+static const char* kBadBackups[] = {"", "{f_1byte:0,f_da", "garbage", "{{{{{{{{{{{{{{{{{{{{"};
+
+TEST(ReadFailed, MalformedBackupAloneNeverBlocksSaves) {
+  for (const char* bad : kBadBackups) {
+    MockFS fs;
+    fs.files[kTmp] = bad;   // no main file at all
+    FilterPrefs p;
+    p.begin(&fs);
+    EXPECT_FALSE(p.readFailed) << bad;
+    EXPECT_FALSE(fs.exists(kTmp)) << bad;
+    EXPECT_TRUE(fs.exists(FILTER_PREFS_FILE)) << bad;
+    p.filter_public = 1;
+    EXPECT_TRUE(p.save(&fs)) << bad;
+    FilterPrefs q;
+    q.begin(&fs);
+    EXPECT_EQ(q.filter_public, 1) << bad;
+    EXPECT_FALSE(q.readFailed) << bad;
+  }
+}
+
+TEST(ReadFailed, MalformedBackupWithValidMainNeverBlocksSaves) {
+  for (const char* bad : kBadBackups) {
+    MockFS fs;
+    fs.files[FILTER_PREFS_FILE] = kUserFile;
+    fs.files[kTmp] = bad;
+    FilterPrefs p;
+    p.begin(&fs);
+    EXPECT_FALSE(p.readFailed) << bad;
+    EXPECT_EQ(p.advert_hours, 72) << bad;
+    p.filter_data = 0;
+    EXPECT_TRUE(p.save(&fs)) << bad;
+    FilterPrefs q;
+    q.begin(&fs);
+    EXPECT_EQ(q.filter_data, 0) << bad;
+    EXPECT_EQ(q.advert_hours, 72) << bad;
+  }
+}
+
+TEST(ReadFailed, StaleBackupLeftBehindDoesNotBlockSave) {
+  MockFS fs;
+  FilterPrefs p;
+  p.begin(&fs);
+  fs.files[kTmp] = "{f_1byte:0,f_da";   // appears after boot
+  p.filter_public = 1;
+  EXPECT_TRUE(p.save(&fs));
+  EXPECT_FALSE(fs.exists(kTmp));
+}
+
+TEST(ReadFailed, FreshInstallWithNoFilesIsNotAnError) {
+  MockFS fs;
+  FilterPrefs p;
+  p.begin(&fs);
+  EXPECT_FALSE(p.readFailed);
+  EXPECT_TRUE(fs.exists(FILTER_PREFS_FILE));
+  p.filter_led = 1;
+  EXPECT_TRUE(p.save(&fs));
+  EXPECT_FALSE(p.readFailed);
+}
+
+TEST(ReadFailed, EmptyMainFileHoldsNothingToLose) {
+  MockFS fs;
+  fs.files[FILTER_PREFS_FILE] = "";
+  FilterPrefs p;
+  p.begin(&fs);
+  EXPECT_FALSE(p.readFailed);
+  EXPECT_NE(fs.files[FILTER_PREFS_FILE], "");
+}
+
+TEST(ReadFailed, UnreadableMainWithoutBackupIsKeptUntilTheOperatorSaves) {
+  for (const char* damaged : {"garbage", "{f_1byte:0,f_data:0,f_public:1,f_ver:3,f_ad"}) {
+    MockFS fs;
+    fs.files[FILTER_PREFS_FILE] = damaged;
+    FilterPrefs p;
+    p.begin(&fs);
+    EXPECT_TRUE(p.readFailed) << damaged;
+    EXPECT_EQ(fs.files[FILTER_PREFS_FILE], damaged) << "begin must not overwrite it";
+    // A partial parse leaves no trace in the live values.
+    EXPECT_EQ(p.filter_1byte, 1);
+    EXPECT_EQ(p.filter_data, 1);
+    EXPECT_EQ(p.filter_public, 0);
+
+    // The one-time flood.max.advert step does not write either; it stays pending.
+    EXPECT_TRUE(p.floodMaxAdvertPending());
+    EXPECT_FALSE(p.finishFloodMaxAdvert(&fs));
+    EXPECT_EQ(fs.files[FILTER_PREFS_FILE], damaged);
+    EXPECT_TRUE(p.floodMaxAdvertPending());
+
+    // An operator change is an explicit save: it replaces the file.
+    p.filter_public = 1;
+    EXPECT_TRUE(p.save(&fs));
+    EXPECT_FALSE(p.readFailed);
+    FilterPrefs q;
+    q.begin(&fs);
+    EXPECT_FALSE(q.readFailed);
+    EXPECT_EQ(q.filter_public, 1);
+  }
+}
+
+TEST(ReadFailed, UnreadableMainWithMalformedBackupIsStillFlagged) {
+  MockFS fs;
+  fs.files[FILTER_PREFS_FILE] = "garbage";
+  fs.files[kTmp] = "{f_1byte:0,f_da";
+  FilterPrefs p;
+  p.begin(&fs);
+  EXPECT_TRUE(p.readFailed);
+  EXPECT_FALSE(fs.exists(kTmp));
+  EXPECT_EQ(fs.files[FILTER_PREFS_FILE], "garbage");
+}
+
+TEST(ReadFailed, ValidBackupRecoversAndClearsTheFlag) {
+  MockFS fs;
+  fs.files[FILTER_PREFS_FILE] = "garbage";
+  fs.files[kTmp] = kUserFile;
+  FilterPrefs p;
+  p.begin(&fs);
+  EXPECT_FALSE(p.readFailed);
+  EXPECT_EQ(p.filter_public, 1);
+  EXPECT_EQ(fs.files[FILTER_PREFS_FILE], kUserFile);
+}
+
+TEST(ReadFailed, PartialMainParseDoesNotLeakIntoBackupRecovery) {
+  MockFS fs;
+  // Parses f_public:1 and f_adv:99 before it breaks off.
+  fs.files[FILTER_PREFS_FILE] = "{f_public:1,f_adv:99,f_ver:3,fl_rb:9,f_le";
+  fs.files[kTmp] = "{f_1byte:1,f_data:1,f_ver:3}";   // short backup: other keys keep defaults
+  FilterPrefs p;
+  p.begin(&fs);
+  EXPECT_FALSE(p.readFailed);
+  EXPECT_EQ(p.filter_public, 0);
+  EXPECT_EQ(p.advert_hours, savemesh::AdvertBloom::DefaultHours);
+  EXPECT_EQ(p.flow.reqBurst, 3);
+}
+
+TEST(ReadFailed, LegacyPrefsImportBothFilterKeys) {
+  MockFS fs;
+  fs.files["/prefs.json"] = "{name:\"x\",repeat:{f_data:0,f_1byte:0}}";
+  FilterPrefs p;
+  p.begin(&fs);
+  EXPECT_FALSE(p.readFailed);
+  EXPECT_EQ(p.filter_data, 0);   // imported
+  EXPECT_EQ(p.filter_1byte, 1);  // imported, then forced on once by the version 2 step
+  FilterPrefs q;
+  q.begin(&fs);
+  EXPECT_EQ(q.filter_data, 0);
+}
+
+TEST(ReadFailed, BrokenLegacyPrefsDoNotPartiallyApply) {
+  MockFS fs;
+  fs.files["/prefs.json"] = "{repeat:{f_data:0,f_1b";
+  FilterPrefs p;
+  p.begin(&fs);
+  EXPECT_EQ(p.filter_data, 1);
+}
+
+// RequestFlow::expire frees idle state without changing what is forwarded.
+
+TEST(RequestFlowExpire, FreesIdleFlowsAfterADay) {
+  RequestFlow f;
+  FlowSettings c;
+  const uint32_t t = 1000, day = 24u * 3600 * 1000;
+  for (uint8_t i = 0; i < 3; ++i) { Request p; p.payload[1] = i; EXPECT_TRUE(f.allow(&p, c, t)); }
+  EXPECT_EQ(f.flowsInUse(), 3u);
+  f.expire(t + day - 1);
+  EXPECT_EQ(f.flowsInUse(), 3u);
+  f.expire(t + day);
+  EXPECT_EQ(f.flowsInUse(), 0u);
+  f.expire(t + 2 * day);   // empty table is a no-op
+  EXPECT_EQ(f.flowsInUse(), 0u);
+}
+
+TEST(RequestFlowExpire, KeepsFlowsThatStillOweDebtAcrossRollover) {
+  const uint32_t hour = 3600u * 1000;
+  for (uint32_t t : {uint32_t(5000), UINT32_MAX - 10 * hour}) {   // second base wraps during the test
+    RequestFlow f;
+    FlowSettings c;
+    c.reqBurst = 50;
+    c.reqSeconds = 3600;
+    Request p;
+    unsigned first = 0;
+    while (f.allow(&p, c, t)) ++first;
+    EXPECT_EQ(first, 50u);          // debt is now 50 hours
+    f.expire(t + 25 * hour);        // idle for over a day, but still in debt
+    EXPECT_EQ(f.flowsInUse(), 1u);
+    unsigned second = 0;
+    while (f.allow(&p, c, t + 25 * hour)) ++second;
+    EXPECT_EQ(second, 25u);         // the schedule survived: 24 hours of burst are left
+    f.expire(t + 80 * hour);        // debt paid off long ago
+    EXPECT_EQ(f.flowsInUse(), 0u);
+  }
+}
+
+TEST(RequestFlowExpire, GapLeftByExpiryDoesNotDuplicateALiveFlow) {
+  RequestFlow f;
+  FlowSettings c;
+  c.reqBurst = 1;
+  const uint32_t hour = 3600u * 1000;
+  Request a, b;
+  a.payload[1] = 1;
+  b.payload[1] = 2;
+  EXPECT_TRUE(f.allow(&a, c, 0));
+  EXPECT_TRUE(f.allow(&b, c, 23 * hour));
+  f.expire(25 * hour);            // frees a, keeps b
+  EXPECT_EQ(f.flowsInUse(), 1u);
+  EXPECT_TRUE(f.allow(&b, c, 25 * hour));
+  EXPECT_FALSE(f.allow(&b, c, 25 * hour + 1));   // b is still one flow, not a new one per request
+  EXPECT_EQ(f.flowsInUse(), 1u);
+}
+
+TEST(RequestFlowExpire, FreesLoginSweepRowsWhenTheLongestWindowHasPassed) {
+  const uint32_t minute = 60u * 1000;
+  for (uint32_t t : {uint32_t(100), UINT32_MAX - 500 * minute}) {
+    RequestFlow f;
+    FlowSettings c;
+    c.anonBurst = 255;
+    c.sweepMinutes = 1440;
+    Login a(1, 1), b(2, 2);
+    EXPECT_TRUE(f.allow(&a, c, t));
+    EXPECT_TRUE(f.allow(&b, c, t + 10 * minute));
+    EXPECT_EQ(f.sweepRowsInUse(), 2u);
+    f.expire(t + 1439 * minute);
+    EXPECT_EQ(f.sweepRowsInUse(), 2u);
+    f.expire(t + 1440 * minute);
+    EXPECT_EQ(f.sweepRowsInUse(), 1u);
+    f.expire(t + 1450 * minute);
+    EXPECT_EQ(f.sweepRowsInUse(), 0u);
+  }
+}
+
+TEST(RequestFlowExpire, SweepLimitStillAppliesAfterExpire) {
+  RequestFlow f;
+  FlowSettings c;
+  c.anonBurst = 255;
+  c.sweepTargets = 2;
+  Login a(1, 1), b(2, 1), d(3, 1);
+  EXPECT_TRUE(f.allow(&a, c, 0));
+  EXPECT_TRUE(f.allow(&b, c, 1));
+  f.expire(2);                    // nothing is old enough
+  EXPECT_FALSE(f.allow(&d, c, 3));
+}

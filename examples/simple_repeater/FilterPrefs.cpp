@@ -65,6 +65,30 @@ bool FilterPrefs::sameValues(const FilterPrefs& o) const {
          flow.sweepTargets == o.flow.sweepTargets && flow.sweepMinutes == o.flow.sweepMinutes;
 }
 
+void FilterPrefs::assignValues(const FilterPrefs& o) {
+  filter_1byte = o.filter_1byte;
+  filter_data = o.filter_data;
+  filter_public = o.filter_public;
+  filter_led = o.filter_led;
+  advert_hours = o.advert_hours;
+  flow = o.flow;
+  version = o.version;
+}
+
+// An empty file holds no settings, so replacing it loses nothing.
+bool FilterPrefs::isEmptyFile(FILESYSTEM* fs, const char* filename) {
+  if (!fs->exists(filename)) return false;
+#if defined(RP2040_PLATFORM)
+  auto file = fs->open(filename, "r");
+#else
+  auto file = fs->open(filename);
+#endif
+  if (!file) return false;
+  bool empty = file.available() <= 0;
+  file.close();
+  return empty;
+}
+
 // Moves the finished tmp file over the main file. rename() replaces atomically
 // on LittleFS. Where it cannot overwrite (some ESP32 backends), the main file is
 // removed first; a power loss in that short window leaves only the tmp file,
@@ -91,23 +115,30 @@ void FilterPrefs::sanitise() {
 }
 
 void FilterPrefs::begin(FILESYSTEM* fs) {
-  // An interrupted save can leave a tmp file. A valid main file wins and the
-  // tmp is stale. Otherwise a complete tmp is the newest settings: use it and
-  // move it into place, so the device is never treated as a fresh install.
-  bool recovered = false;
-  if (fs->exists(FILTER_PREFS_TMP)) {
-    FilterPrefs scratch;
-    if (scratch.loadComplete(fs, FILTER_PREFS_FILE)) {
-      fs->remove(FILTER_PREFS_TMP);
-    } else if (loadComplete(fs, FILTER_PREFS_TMP)) {
-      recovered = true;
+  readFailed = false;
+
+  // Parse into scratch objects and commit only a complete file, so a partial
+  // parse never leaks into the live values. A valid main file wins and any tmp
+  // is stale. Otherwise a complete tmp is the newest settings: use it and move
+  // it into place, so the device is never treated as a fresh install. A tmp
+  // that is not complete is discarded; it never affects readFailed.
+  FilterPrefs candidate;
+  bool loaded = candidate.loadComplete(fs, FILTER_PREFS_FILE);
+  if (loaded) {
+    fs->remove(FILTER_PREFS_TMP);
+  } else if (fs->exists(FILTER_PREFS_TMP)) {
+    FilterPrefs backup;   // fresh scratch: a failed main parse must not leak into it
+    if (backup.loadComplete(fs, FILTER_PREFS_TMP)) {
+      candidate.assignValues(backup);
+      loaded = true;
       replaceMain(fs);   // on failure the tmp stays and is recovered again next boot
     } else {
       fs->remove(FILTER_PREFS_TMP);
     }
   }
 
-  if (recovered || loadFile(fs, FILTER_PREFS_FILE, *this)) {
+  if (loaded) {
+    assignValues(candidate);
     sanitise();
     if (version < 2) {
       filter_1byte = 1;
@@ -117,14 +148,21 @@ void FilterPrefs::begin(FILESYSTEM* fs) {
     return;
   }
 
+  // The main file holds data but could not be read, and nothing recovered it.
+  readFailed = fs->exists(FILTER_PREFS_FILE) && !isEmptyFile(fs, FILTER_PREFS_FILE);
+
   // First boot with this build: keep any choice saved by an older build.
   // Keys missing from /prefs.json keep the defaults declared in the header.
-  LegacyNodePrefs legacy(this);
-  loadFile(fs, "/prefs.json", legacy);
+  FilterPrefs legacy_values;
+  LegacyNodePrefs legacy(&legacy_values);
+  if (loadFile(fs, "/prefs.json", legacy)) {
+    filter_1byte = legacy_values.filter_1byte;
+    filter_data = legacy_values.filter_data;
+  }
   sanitise();
   filter_1byte = 1;   // forced on once after an update; 'filter 1byte off' persists from now on
   version = 2;   // MyMesh completes the version 3 step after the node prefs are saved
-  save(fs);
+  if (!readFailed) save(fs);
 }
 
 bool FilterPrefs::save(FILESYSTEM* fs) {
@@ -146,7 +184,9 @@ bool FilterPrefs::save(FILESYSTEM* fs) {
     fs->remove(FILTER_PREFS_TMP);
     return false;
   }
-  return replaceMain(fs);
+  if (!replaceMain(fs)) return false;
+  readFailed = false;
+  return true;
 }
 
 
