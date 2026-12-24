@@ -67,6 +67,26 @@ This is a default, not an enforced setting. The stock MeshCore default is `8`; S
 
 `N` means an advert is relayed by at most `N` repeaters. `0` stops relaying adverts entirely (it is not unlimited). Each repeater applies its own cap, so stock repeaters nearby still relay adverts further. Packet data from the Latvian mesh over 91 days showed a 3-hop cap keeps about 74% of repeaters visible to observers while cutting advert airtime by about 63%.
 
+### Power settings: `powersaving` and `radio.rxgain`
+
+These two settings affect battery use. Run the commands over serial or remote admin. Both persist across reboots.
+
+| Setting | Default | What it means |
+|---|---|---|
+| `powersaving` | Off | Sleep is disabled, so the repeater stays awake all the time. **SaveMeshcore recommends setting it to `on`.** When on, the repeater sleeps while idle and wakes when a LoRa packet arrives or a timer fires. On ESP32 boards the first sleep comes 2 minutes after boot, and each sleep lasts up to 30 seconds. On nRF52 boards it takes effect immediately and the repeater sleeps whenever it is idle. It does not sleep while it has packets waiting to send. Not available on bridge builds or unsupported boards. |
+| `radio.rxgain` | On | Boosted receive gain. It improves receive sensitivity at the cost of slightly more current while receiving, which matters on a repeater because it listens continuously. Turn it off to save a little power at the cost of weaker reception. Radios without this feature reply `Error: unsupported`. |
+
+```text
+powersaving on
+powersaving off
+powersaving
+set radio.rxgain off
+set radio.rxgain on
+get radio.rxgain
+```
+
+`powersaving` with no argument shows the current state. A sleeping repeater may take a moment to react to a command, so wait and retry if there is no reply.
+
 ### CLI examples
 
 Restore the default filters:
@@ -128,7 +148,7 @@ The check runs only for group packets whose hash byte is `0x11`. Every other pac
 
 ### Firmware releases
 
-Ready-to-flash firmware for every repeater board is published on the [Releases page](https://github.com/aigarslv/SaveMeshcore/releases). Release tags have the form `repeater-vX.Y.Z-savemesh`. The version number is SaveMeshcore's own, and the release notes name the official MeshCore version it is based on: for example `repeater-v1.19.1-savemesh` is based on MeshCore v1.19.0. Published tags are never moved.
+Ready-to-flash firmware for every repeater board is published on the [Releases page](https://github.com/aigarslv/SaveMeshcore/releases). Release tags have the form `repeater-vX.Y.Z-savemesh`. The version number is SaveMeshcore's own, and the release notes name the official MeshCore version it is based on: for example `repeater-v1.19.6-savemesh` is based on MeshCore v1.19.0. Published tags are never moved.
 
 Releases are made manually. Pushing a release tag builds every repeater target, and the release is published only after all of them build and the files are verified. A failed or interrupted release stays in draft state and can be re-run for the same tag.
 
