@@ -1,4 +1,4 @@
-# SaveMeshcore repeater filtering patch
+# Official MeshCore repeater firmware with the SaveMeshcore filters (1-byte and GRP_DATA, advert limiting, request flow limiting, LED control).
 
 This fork follows the latest official MeshCore repeater release and adds configurable packet filtering and LED control to repeater firmware, to cut mesh airtime and save battery. LEDs are off by default (`filter led off`) to save power; `filter led on` restores stock behaviour. See [the LED filter docs](docs/savemeshcore_cli.md#filter-the-leds). It does not follow the upstream development branches. 
 SaveMeshcore is for **repeater firmware only**. Most changes are in `examples/simple_repeater`; LED control also adds small hooks to the core radio and board code. This fork builds and checks only repeater targets. For companion, room server, or sensor firmware, use official MeshCore.
