@@ -617,12 +617,13 @@ TEST(RequestFlow, EvictionKeepsThrottledFlows) {
   }
   c.reqSeconds=60;
   const uint32_t t=10000; // flows 1.. are no longer ahead, flow 0 still is
-  for(unsigned i=RequestFlow::Slots;i<RequestFlow::Slots+100;i++) {
-    id(i);
+  // Only Slots-1 debt-free rows can be displaced before the all-busy rule applies.
+  for(unsigned i=0;i<RequestFlow::Slots-1;i++) {
+    id(RequestFlow::Slots+i);
     EXPECT_TRUE(f.allow(&p,c,t+i));
   }
   id(0);
-  EXPECT_FALSE(f.allow(&p,c,t+200)); // survived, still throttled
+  EXPECT_FALSE(f.allow(&p,c,t+RequestFlow::Slots)); // survived, still throttled
 }
 
 TEST(RequestFlow, EvictionFallsBackToOldestWhenAllThrottled) {
@@ -840,24 +841,36 @@ TEST(TransactionalSave, PartialWriteAndOpenFailureKeepOldFile) {
   }
 }
 
-TEST(TransactionalSave, RenameFailureNeverLosesSettings) {
-  // Every rename fails, so the fallback removes the main file and cannot
-  // restore it. The complete tmp file survives and the next boot recovers it:
-  // settings are never reset, though save() reported an error.
+TEST(TransactionalSave, FailedRenameRejectsTheChangeAcrossReboot) {
   MockFS fs;
   fs.files[FILTER_PREFS_FILE] = kUserFile;
   FilterPrefs p;
   p.begin(&fs);
-  p.flow.enabled = 1;
+  savemesh::RequestFlow table;
+  char out[160];
   fs.fail_rename = true;
-  EXPECT_FALSE(p.save(&fs));
+  ASSERT_TRUE(p.flowCommand(&fs, table, "filter flow on", out));
+  EXPECT_STREQ(out, "Error - could not save filter settings");
+  EXPECT_EQ(p.flow.enabled, 0);
   fs.fail_rename = false;
-  FilterPrefs q;
-  q.begin(&fs);
-  EXPECT_EQ(q.flow.enabled, 1);
-  EXPECT_EQ(q.filter_public, 1);
-  EXPECT_EQ(q.advert_hours, 72);
-  EXPECT_EQ(q.version, 3);
+  EXPECT_EQ(fs.files.at(FILTER_PREFS_FILE), kUserFile);
+  EXPECT_FALSE(fs.exists(kTmp));
+  expectUserConfig(fs);
+}
+
+TEST(TransactionalSave, TwoConsecutiveFailuresKeepTheLastCommit) {
+  MockFS fs;
+  fs.files[FILTER_PREFS_FILE] = kUserFile;
+  FilterPrefs p;
+  p.begin(&fs);
+  p.filter_public = 0;
+  fs.fail_rename = true;
+  ASSERT_FALSE(p.save(&fs));
+  fs.fail_rename = false;
+  fs.fail_open = true;
+  EXPECT_FALSE(p.save(&fs));
+  fs.fail_open = false;
+  expectUserConfig(fs);
 }
 
 TEST(TransactionalSave, SuccessfulSaveLeavesNoTmp) {
@@ -874,7 +887,7 @@ TEST(TransactionalSave, SuccessfulSaveLeavesNoTmp) {
   EXPECT_EQ(q.advert_hours, 72);
 }
 
-TEST(TransactionalSave, RenameThatCannotOverwriteFallsBackToRemove) {
+TEST(TransactionalSave, RenameThatCannotOverwriteUsesBackup) {
   MockFS fs;
   fs.files[FILTER_PREFS_FILE] = kUserFile;
   fs.rename_fails_on_existing = true;
@@ -889,31 +902,89 @@ TEST(TransactionalSave, RenameThatCannotOverwriteFallsBackToRemove) {
   EXPECT_EQ(q.filter_public, 1);
 }
 
-TEST(TransactionalSave, PowerLossBetweenRemoveAndRenameRecoversFromTmp) {
+TEST(TransactionalSave, PowerLossBeforeOrAfterCommit) {
+  for (bool committed : {false, true}) {
+    MockFS fs;
+    fs.files[FILTER_PREFS_FILE] = kUserFile;
+    fs.rename_fails_on_existing = true;
+    fs.crash_after_rename_to = committed ? FILTER_PREFS_FILE : FILTER_PREFS_BACKUP;
+    FilterPrefs p;
+    p.begin(&fs);
+    p.flow.enabled = 1;
+    p.advert_hours = 48;
+    p.save(&fs);
+    ASSERT_TRUE(fs.dead);
+    fs.dead = false;
+    fs.crash_after_rename_to.clear();
+    FilterPrefs q;
+    q.begin(&fs);
+    EXPECT_EQ(q.flow.enabled, committed ? 1 : 0);
+    EXPECT_EQ(q.advert_hours, committed ? 48 : 72);
+    EXPECT_EQ(q.filter_public, 1);
+    EXPECT_FALSE(q.floodMaxAdvertPending());
+    EXPECT_TRUE(fs.exists(FILTER_PREFS_FILE));
+    EXPECT_FALSE(fs.exists(FILTER_PREFS_BACKUP));
+    EXPECT_FALSE(fs.exists(kTmp));
+  }
+}
+
+TEST(TransactionalSave, FailedPromotionCannotLoseTheOnlyCopy) {
+  for (auto path : {FILTER_PREFS_BACKUP, FILTER_PREFS_TMP}) {
+    MockFS fs;
+    fs.files[path] = kUserFile;
+    fs.fail_rename = true;
+    FilterPrefs p;
+    p.begin(&fs);
+    EXPECT_TRUE(p.readFailed);
+    EXPECT_EQ(p.advert_hours, 72);
+    fs.fail_rename = false;
+    p.advert_hours = 40;
+    EXPECT_FALSE(p.save(&fs));
+    EXPECT_EQ(fs.files.at(path), kUserFile);
+    expectUserConfig(fs);
+  }
+}
+
+TEST(TransactionalSave, OpenErrorsDeferRecoveryAndMigration) {
+  for (auto path : {FILTER_PREFS_FILE, FILTER_PREFS_BACKUP, FILTER_PREFS_TMP, "/prefs.json"}) {
+    MockFS fs;
+    fs.files[path] = kUserFile;
+    fs.fail_read_path = path;
+    const auto previous = fs.files;
+    FilterPrefs p;
+    uint8_t cap = 12;
+    bool saved = false;
+    EXPECT_EQ(bootAdvert(fs, p, cap, &saved), 12);
+    EXPECT_FALSE(saved);
+    EXPECT_TRUE(p.readFailed);
+    EXPECT_FALSE(p.save(&fs));
+    EXPECT_EQ(fs.files, previous);
+  }
+}
+
+TEST(TransactionalSave, MalformedCommittedBackupDoesNotBlockFutureSaves) {
   MockFS fs;
-  fs.files[FILTER_PREFS_FILE] = kUserFile;
-  fs.rename_fails_on_existing = true;
-  fs.crash_after_remove = FILTER_PREFS_FILE;
+  fs.files[FILTER_PREFS_BACKUP] = "{f_public:1,f_ver:";
   FilterPrefs p;
   p.begin(&fs);
-  p.flow.enabled = 1;
-  p.advert_hours = 48;
-  EXPECT_FALSE(p.save(&fs));
-  ASSERT_TRUE(fs.dead);
-  fs.dead = false;   // power returns
-  fs.crash_after_remove.clear();
-  EXPECT_FALSE(fs.exists(FILTER_PREFS_FILE));
-  ASSERT_TRUE(fs.exists(kTmp));
+  EXPECT_FALSE(fs.exists(FILTER_PREFS_BACKUP));
+  EXPECT_EQ(p.filter_public, 0);
+  EXPECT_TRUE(p.save(&fs));
+}
 
-  FilterPrefs q;
-  q.begin(&fs);
-  EXPECT_EQ(q.flow.enabled, 1);
-  EXPECT_EQ(q.advert_hours, 48);
-  EXPECT_EQ(q.filter_public, 1);
-  EXPECT_EQ(q.version, 3);
-  EXPECT_FALSE(q.floodMaxAdvertPending());
-  EXPECT_TRUE(fs.exists(FILTER_PREFS_FILE));
-  EXPECT_FALSE(fs.exists(kTmp));
+TEST(FloodMaxAdvert, CorruptMainDoesNotTriggerBootWrites) {
+  MockFS fs;
+  fs.files[FILTER_PREFS_FILE] = "{f_public:1,f_ver:";
+  const auto previous = fs.files;
+  uint8_t cap = 12;
+  for (int i=0; i<10; ++i) {
+    FilterPrefs p;
+    bool saved = false;
+    EXPECT_EQ(bootAdvert(fs, p, cap, &saved), 12);
+    EXPECT_FALSE(saved);
+    EXPECT_TRUE(p.readFailed);
+    EXPECT_EQ(fs.files, previous);
+  }
 }
 
 TEST(TransactionalSave, RecoversWhenMainIsEmptyOrCorrupt) {
@@ -1040,11 +1111,10 @@ TEST(ReadFailed, UnreadableMainWithoutBackupIsKeptUntilTheOperatorSaves) {
     EXPECT_EQ(p.filter_data, 1);
     EXPECT_EQ(p.filter_public, 0);
 
-    // The one-time flood.max.advert step does not write either; it stays pending.
-    EXPECT_TRUE(p.floodMaxAdvertPending());
+    // The one-time cap must not run while the filter version is unknown.
+    EXPECT_FALSE(p.floodMaxAdvertPending());
     EXPECT_FALSE(p.finishFloodMaxAdvert(&fs));
     EXPECT_EQ(fs.files[FILTER_PREFS_FILE], damaged);
-    EXPECT_TRUE(p.floodMaxAdvertPending());
 
     // An operator change is an explicit save: it replaces the file.
     p.filter_public = 1;

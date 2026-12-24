@@ -1,4 +1,5 @@
 #include <stdio.h>
+#include <initializer_list>
 #include "FilterPrefs.h"
 
 namespace {
@@ -35,7 +36,7 @@ bool FilterPrefs::loadFile(FILESYSTEM* fs, const char* filename, ConfigSerialize
 #else
   auto file = fs->open(filename);
 #endif
-  if (!file) return false;
+  if (!file) { blocked = true; return false; }
   bool ok = target.loadSerial(file);
   file.close();
   return ok;
@@ -49,7 +50,7 @@ bool FilterPrefs::loadComplete(FILESYSTEM* fs, const char* filename) {
 #else
   auto file = fs->open(filename);
 #endif
-  if (!file) return false;
+  if (!file) { blocked = true; return false; }
   bool ok = file.available() > 0 && loadSerial(file);
   file.close();
   return ok;
@@ -89,14 +90,18 @@ bool FilterPrefs::isEmptyFile(FILESYSTEM* fs, const char* filename) {
   return empty;
 }
 
-// Moves the finished tmp file over the main file. rename() replaces atomically
-// on LittleFS. Where it cannot overwrite (some ESP32 backends), the main file is
-// removed first; a power loss in that short window leaves only the tmp file,
-// which begin() recovers.
+// Prefer atomic replacement. Backends that refuse to overwrite must keep
+// the previous settings until the new name is in place.
 bool FilterPrefs::replaceMain(FILESYSTEM* fs) {
   if (fs->rename(FILTER_PREFS_TMP, FILTER_PREFS_FILE)) return true;
-  fs->remove(FILTER_PREFS_FILE);
-  return fs->rename(FILTER_PREFS_TMP, FILTER_PREFS_FILE);
+  if (fs->exists(FILTER_PREFS_BACKUP) || !fs->exists(FILTER_PREFS_FILE) ||
+      !fs->rename(FILTER_PREFS_FILE, FILTER_PREFS_BACKUP)) return false;
+  if (!fs->rename(FILTER_PREFS_TMP, FILTER_PREFS_FILE)) {
+    fs->rename(FILTER_PREFS_BACKUP, FILTER_PREFS_FILE);  // boot retries if needed
+    return false;
+  }
+  fs->remove(FILTER_PREFS_BACKUP);
+  return true;
 }
 
 void FilterPrefs::sanitise() {
@@ -115,25 +120,37 @@ void FilterPrefs::sanitise() {
 }
 
 void FilterPrefs::begin(FILESYSTEM* fs) {
-  readFailed = false;
-
-  // Parse into scratch objects and commit only a complete file, so a partial
-  // parse never leaks into the live values. A valid main file wins and any tmp
-  // is stale. Otherwise a complete tmp is the newest settings: use it and move
-  // it into place, so the device is never treated as a fresh install. A tmp
-  // that is not complete is discarded; it never affects readFailed.
+  readFailed = blocked = false;
   FilterPrefs candidate;
   bool loaded = candidate.loadComplete(fs, FILTER_PREFS_FILE);
+  if (candidate.blocked) { readFailed = blocked = true; return; }
   if (loaded) {
-    fs->remove(FILTER_PREFS_TMP);
-  } else if (fs->exists(FILTER_PREFS_TMP)) {
-    FilterPrefs backup;   // fresh scratch: a failed main parse must not leak into it
-    if (backup.loadComplete(fs, FILTER_PREFS_TMP)) {
-      candidate.assignValues(backup);
+    if (fs->exists(FILTER_PREFS_TMP)) fs->remove(FILTER_PREFS_TMP);
+    if (fs->exists(FILTER_PREFS_BACKUP)) fs->remove(FILTER_PREFS_BACKUP);
+  } else {
+    // Each attempt parses into fresh defaults. A file that cannot be
+    // opened might still contain valid settings. Leave it for the next boot.
+    for (const char* path : {FILTER_PREFS_BACKUP, FILTER_PREFS_TMP}) {
+      if (!fs->exists(path)) continue;
+      FilterPrefs recovered;
+      if (!recovered.loadComplete(fs, path)) {
+        if (recovered.blocked) { readFailed = blocked = true; return; }
+        fs->remove(path);   // opened and parsed as incomplete
+        continue;
+      }
+      candidate.assignValues(recovered);
       loaded = true;
-      replaceMain(fs);   // on failure the tmp stays and is recovered again next boot
-    } else {
-      fs->remove(FILTER_PREFS_TMP);
+      // The main file is missing or malformed. Keep the recovered copy
+      // intact and prevent later saves if promotion cannot finish.
+      if (fs->exists(FILTER_PREFS_FILE)) fs->remove(FILTER_PREFS_FILE);
+      if (!fs->rename(path, FILTER_PREFS_FILE)) {
+        assignValues(candidate);
+        sanitise();
+        readFailed = blocked = true;
+        return;
+      }
+      if (fs->exists(FILTER_PREFS_TMP)) fs->remove(FILTER_PREFS_TMP);
+      break;
     }
   }
 
@@ -159,6 +176,7 @@ void FilterPrefs::begin(FILESYSTEM* fs) {
     filter_1byte = legacy_values.filter_1byte;
     filter_data = legacy_values.filter_data;
   }
+  if (blocked) { readFailed = true; return; }
   sanitise();
   filter_1byte = 1;   // forced on once after an update; 'filter 1byte off' persists from now on
   version = 2;   // MyMesh completes the version 3 step after the node prefs are saved
@@ -166,7 +184,8 @@ void FilterPrefs::begin(FILESYSTEM* fs) {
 }
 
 bool FilterPrefs::save(FILESYSTEM* fs) {
-  fs->remove(FILTER_PREFS_TMP);   // stale leftover, if any
+  if (blocked || fs->exists(FILTER_PREFS_BACKUP)) return false;
+  if (fs->exists(FILTER_PREFS_TMP) && !fs->remove(FILTER_PREFS_TMP)) return false;
 #if defined(NRF52_PLATFORM) || defined(STM32_PLATFORM)
   auto file = fs->open(FILTER_PREFS_TMP, FILE_O_WRITE);
 #elif defined(RP2040_PLATFORM)
@@ -184,7 +203,10 @@ bool FilterPrefs::save(FILESYSTEM* fs) {
     fs->remove(FILTER_PREFS_TMP);
     return false;
   }
-  if (!replaceMain(fs)) return false;
+  if (!replaceMain(fs)) {
+    fs->remove(FILTER_PREFS_TMP);   // never promote a rejected change on reboot
+    return false;
+  }
   readFailed = false;
   return true;
 }

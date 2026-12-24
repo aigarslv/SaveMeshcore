@@ -132,7 +132,7 @@ void UITask::loop() {
 
   if (_powering_off_at > 0) { // power off timer armed
 #if defined(LED_PIN) && defined(LED_STATE_ON)
-    if (_board->ledsEnabled()) {   // no shutdown LED when LEDs are off
+    if (_board->ledsEnabled() && static_cast<int>(LED_PIN) >= 0) {
       digitalWrite(LED_PIN, LED_STATE_ON); // switch on the led until poweroff
       delay(1000);
       digitalWrite(LED_PIN, !LED_STATE_ON); // off LED
