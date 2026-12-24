@@ -208,12 +208,38 @@ TEST(FilterLed, FailedSaveKeepsOldFile) {
 // Mirrors the MyMesh boot sequence: FilterPrefs::begin, then the node-prefs step.
 static uint8_t bootAdvert(MockFS& fs, FilterPrefs& p, uint8_t& flood_max_advert, bool* saved = nullptr) {
   p.begin(&fs);
-  if (p.floodMaxAdvertPending()) {
-    flood_max_advert = FilterPrefs::migrateFloodMaxAdvert(flood_max_advert);
-    if (saved) *saved = true;   // node prefs save
-    p.finishFloodMaxAdvert(&fs);
-  }
+  p.applyFloodMaxAdvert(&fs, flood_max_advert, [&]() {
+    if (saved) *saved = true;
+    return true;
+  });
   return flood_max_advert;
+}
+
+TEST(FloodMaxAdvert, FailedVersionWriteOnlySavesAChangedCapOnce) {
+  for (uint8_t initial : {0, 1, 2, 3, 12}) {
+    MockFS fs;
+    const std::string v2 = "{f_ver:2,f_public:1,f_adv:72}";
+    fs.files[FILTER_PREFS_FILE] = v2;
+    uint8_t cap = initial;
+    fs.fail_open = true;  // filter output fails, node prefs can still be saved
+    for (int boot = 0; boot < 5; ++boot) {
+      FilterPrefs p;
+      bool saved = false;
+      EXPECT_EQ(bootAdvert(fs, p, cap, &saved), initial > 3 ? 3 : initial);
+      EXPECT_EQ(saved, boot == 0 && initial > 3);
+      EXPECT_EQ(sidecar(fs), v2);
+    }
+    fs.fail_open = false;
+    bool saved = false;
+    FilterPrefs retry;
+    bootAdvert(fs, retry, cap, &saved);
+    EXPECT_FALSE(saved);
+    FilterPrefs after;
+    after.begin(&fs);
+    EXPECT_FALSE(after.floodMaxAdvertPending());
+    EXPECT_EQ(after.filter_public, 1);
+    EXPECT_EQ(after.advert_hours, 72);
+  }
 }
 
 TEST(FloodMaxAdvert, PureFunctionIsLowerOnly) {
@@ -295,7 +321,11 @@ TEST(FloodMaxAdvert, FailedNodePrefsSaveRetriesNextBoot) {
   fs.files[FILTER_PREFS_FILE] = "{f_1byte:1,f_data:1,f_public:0,f_ver:2}";
   FilterPrefs p;
   p.begin(&fs);
-  ASSERT_TRUE(p.floodMaxAdvertPending());   // node save failed: finishFloodMaxAdvert not called
+  uint8_t cap = 12;
+  bool attempted = false;
+  p.applyFloodMaxAdvert(&fs, cap, [&]() { attempted = true; return false; });
+  ASSERT_TRUE(attempted);
+  ASSERT_TRUE(p.floodMaxAdvertPending());
   FilterPrefs q;
   q.begin(&fs);
   EXPECT_TRUE(q.floodMaxAdvertPending());

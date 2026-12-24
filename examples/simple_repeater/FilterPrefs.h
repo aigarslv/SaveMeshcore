@@ -64,7 +64,17 @@ public:
     return current > FLOOD_MAX_ADVERT_DEFAULT ? FLOOD_MAX_ADVERT_DEFAULT : current;
   }
 
-  // Records the step as done. Call only after the node prefs were saved.
+  // Retrying the filter version marker must not rewrite unchanged node prefs.
+  // If a changed cap cannot be saved, keep the step pending for the next boot.
+  template<class SaveNodePrefs>
+  void applyFloodMaxAdvert(FILESYSTEM* fs, uint8_t& cap, SaveNodePrefs saveNodePrefs) {
+    if (!floodMaxAdvertPending()) return;
+    const uint8_t previous = cap;
+    cap = migrateFloodMaxAdvert(previous);
+    if (cap == previous || saveNodePrefs()) finishFloodMaxAdvert(fs);
+  }
+
+  // Record completion only when the stored node cap already matches.
   bool finishFloodMaxAdvert(FILESYSTEM* fs) {
     if (readFailed) return false;   // do not overwrite an unreadable file; the step stays pending
     if (version < FILTER_PREFS_V_FLOOD_MAX_ADVERT) version = FILTER_PREFS_V_FLOOD_MAX_ADVERT;   // never lowers a newer version
