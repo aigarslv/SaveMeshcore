@@ -106,8 +106,6 @@ void MyMesh::putNeighbour(const mesh::Identity &id, uint32_t timestamp, float sn
 
 uint8_t MyMesh::handleLoginReq(const mesh::Identity& sender, const uint8_t* secret, uint32_t sender_timestamp, const uint8_t* data, bool is_flood) {
   ClientInfo* client = NULL;
-  bool admin_password_login = false;
-  ClientInfo persisted_before = {};
   if (data[0] == 0) {   // blank password, just check if sender is in ACL
     client = acl.getClient(sender.pub_key, PUB_KEY_SIZE);
     if (client == NULL) {
@@ -139,8 +137,7 @@ uint8_t MyMesh::handleLoginReq(const mesh::Identity& sender, const uint8_t* secr
       return 0;  // FATAL: client table is full -OR- replay attack
     }
 
-    persisted_before = *client;
-    admin_password_login = !shared_pw;
+    const ClientInfo before = *client;
 
     MESH_DEBUG_PRINTLN("Login success!");
     client->last_timestamp = sender_timestamp;
@@ -150,17 +147,15 @@ uint8_t MyMesh::handleLoginReq(const mesh::Identity& sender, const uint8_t* secr
       client->shared_login = shared_pw;
     }
     memcpy(client->shared_secret, secret, PUB_KEY_SIZE);
+
+    if (!shared_pw && !client->hasSameSavedAccess(before)) {   // keep number of FS writes to a minimum
+      dirty_contacts_expiry = futureMillis(LAZY_CONTACTS_WRITE_DELAY);
+    }
   }
   client->last_activity = getRTCClock()->getCurrentTime();
 
   if (is_flood) {
     client->out_path_len = OUT_PATH_UNKNOWN;  // need to rediscover out_path
-  }
-
-  // Decide only after the flood path update above, so a login that changes the
-  // stored out_path is persisted. Unchanged repeated admin logins write nothing.
-  if (ClientACL::shouldSaveAfterLogin(admin_password_login, persisted_before, *client)) {
-    dirty_contacts_expiry = futureMillis(LAZY_CONTACTS_WRITE_DELAY);
   }
 
   uint32_t now = getRTCClock()->getCurrentTimeUnique();

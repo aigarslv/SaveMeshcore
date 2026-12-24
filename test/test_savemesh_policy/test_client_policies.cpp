@@ -24,20 +24,16 @@ static ClientInfo subscriber() {
   return c;
 }
 
-TEST(ClientPersistedState, IdenticalStateMatches) {
+TEST(ClientSavedAccess, IdenticalStateMatches) {
   ClientInfo a = adminClient();
   ClientInfo b = adminClient();
-  a.out_path_len = b.out_path_len = 2;
-  a.out_path[0] = b.out_path[0] = 0x11;
-  a.out_path[63] = b.out_path[63] = 0x22;
   a.shared_secret[0] = b.shared_secret[0] = 0x33;
-  a.extra.room.sync_since = b.extra.room.sync_since = 1234;
 
-  EXPECT_TRUE(a.hasSamePersistedState(b));
-  EXPECT_TRUE(b.hasSamePersistedState(a));
+  EXPECT_TRUE(a.hasSameSavedAccess(b));
+  EXPECT_TRUE(b.hasSameSavedAccess(a));
 }
 
-TEST(ClientPersistedState, TransientFieldsDoNotMatter) {
+TEST(ClientSavedAccess, TransientAndPathFieldsDoNotMatter) {
   ClientInfo a = adminClient();
   ClientInfo b = adminClient();
   a.last_timestamp = 1;
@@ -48,83 +44,44 @@ TEST(ClientPersistedState, TransientFieldsDoNotMatter) {
   b.extra.room.pending_ack = 22;
   a.extra.room.push_failures = 1;
   b.extra.room.push_failures = 9;
+  a.out_path_len = 2;
+  b.out_path_len = OUT_PATH_UNKNOWN;
+  a.out_path[63] = 0x20;
+  b.out_path[63] = 0x40;
 
-  EXPECT_TRUE(a.hasSamePersistedState(b));
+  EXPECT_TRUE(a.hasSameSavedAccess(b));
 }
 
-TEST(ClientPersistedState, EveryPersistedFieldMatters) {
+TEST(ClientSavedAccess, AccessChangesMatter) {
   ClientInfo base = adminClient();
-  base.out_path_len = 3;
-  base.out_path[0] = 0x10;
-  base.out_path[63] = 0x20;   // the whole out_path array is written to flash
   base.shared_secret[7] = 0x30;
-  base.extra.room.sync_since = 100;
   base.shared_login = false;
 
   ClientInfo other = base;
   other.id.pub_key[0] ^= 0xFF;
-  EXPECT_FALSE(base.hasSamePersistedState(other));
+  EXPECT_FALSE(base.hasSameSavedAccess(other));
 
   other = base;
   other.permissions = PERM_ACL_READ_WRITE;
-  EXPECT_FALSE(base.hasSamePersistedState(other));
+  EXPECT_FALSE(base.hasSameSavedAccess(other));
 
   other = base;
   other.shared_login = true;
-  EXPECT_FALSE(base.hasSamePersistedState(other));
-
-  other = base;
-  other.extra.room.sync_since++;
-  EXPECT_FALSE(base.hasSamePersistedState(other));
-
-  other = base;
-  other.out_path_len = 2;
-  EXPECT_FALSE(base.hasSamePersistedState(other));
-
-  other = base;
-  other.out_path[63] ^= 0xFF;
-  EXPECT_FALSE(base.hasSamePersistedState(other));
+  EXPECT_FALSE(base.hasSameSavedAccess(other));
 
   other = base;
   other.shared_secret[7] ^= 0xFF;
-  EXPECT_FALSE(base.hasSamePersistedState(other));
+  EXPECT_FALSE(base.hasSameSavedAccess(other));
 }
 
-TEST(ClientPersistedState, RepeatedAdminLoginDoesNotScheduleSave) {
-  ClientInfo before = adminClient();
-  ClientInfo after = before;
-  after.last_timestamp = 123;       // transient changes are expected
-  after.last_activity = 456;
-
-  EXPECT_FALSE(ClientACL::shouldSaveAfterLogin(true, before, after));
-}
-
-TEST(ClientPersistedState, NewAdminClientSchedulesSave) {
+TEST(ClientSavedAccess, NewAdminStateDiffersFromEmptySlot) {
   ClientInfo before{};             // freshly putClient(): no permissions yet
   before.out_path_len = OUT_PATH_UNKNOWN;
   ClientInfo after = before;
   after.permissions = PERM_ACL_ADMIN;
   after.shared_secret[0] = 0x42;
 
-  EXPECT_TRUE(ClientACL::shouldSaveAfterLogin(true, before, after));
-}
-
-TEST(ClientPersistedState, ChangedAdminStateSchedulesSave) {
-  ClientInfo before = adminClient();
-  before.out_path_len = 2;
-  ClientInfo after = before;
-  after.out_path_len = OUT_PATH_UNKNOWN;  // flood login path change
-
-  EXPECT_TRUE(ClientACL::shouldSaveAfterLogin(true, before, after));
-}
-
-TEST(ClientPersistedState, SharedLoginsNeverScheduleSave) {
-  ClientInfo before = adminClient();
-  ClientInfo after = before;
-  after.permissions = PERM_ACL_GUEST;
-  after.shared_login = true;
-
-  EXPECT_FALSE(ClientACL::shouldSaveAfterLogin(false, before, after));
+  EXPECT_FALSE(after.hasSameSavedAccess(before));
 }
 
 TEST(TelemetrySubscriber, ValidSubscriber) {
