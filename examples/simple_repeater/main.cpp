@@ -208,6 +208,14 @@ void loop() {
   if (the_mesh.getNodePrefs()->powersaving_enabled && !the_mesh.hasPendingWork()) {
 #if defined(NRF52_PLATFORM)
     board.sleep(0); // nrf ignores seconds param, sleeps whenever possible
+#elif defined(ESP32)
+    // millisHasNowPassed() compares as signed, so a fixed boot-time deadline reads as
+    // "not passed" from 24.9 to 49.7 days of uptime. Latch once the first delay is over.
+    static bool sleep_allowed = false;
+    if (!sleep_allowed && millis() >= POWERSAVING_FIRSTSLEEP_SECS * 1000UL) sleep_allowed = true;
+    if (sleep_allowed) {
+      board.sleep(30); // Sleep. Wake up after a while or when receiving a LoRa packet
+    }
 #else
     if (the_mesh.millisHasNowPassed(POWERSAVING_FIRSTSLEEP_SECS * 1000)) { // To check if it is time to sleep
       board.sleep(30); // Sleep. Wake up after a while or when receiving a LoRa packet
