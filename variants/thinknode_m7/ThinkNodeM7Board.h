@@ -15,7 +15,7 @@ public:
   void powerOff() override;
   const char* getManufacturerName() const override;
   void onBeforeTransmit() override {
-    digitalWrite(P_LORA_TX_LED, LOW);
+    digitalWrite(P_LORA_TX_LED, ledsEnabled() ? LOW : HIGH);
   }
   void onAfterTransmit() override {
     digitalWrite(P_LORA_TX_LED, HIGH);

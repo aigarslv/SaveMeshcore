@@ -61,7 +61,7 @@ void HeltecTowerV2Board::begin() {
 }
 
 void HeltecTowerV2Board::onBeforeTransmit() {
-  digitalWrite(P_LORA_TX_LED, LED_STATE_ON);
+  digitalWrite(P_LORA_TX_LED, ledsEnabled() ? LED_STATE_ON : !LED_STATE_ON);
   loRaFEMControl.setTxModeEnable();
 }
 

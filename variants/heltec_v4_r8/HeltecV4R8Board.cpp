@@ -30,7 +30,7 @@ void HeltecV4R8Board::begin() {
 }
 
 void HeltecV4R8Board::onBeforeTransmit(void) {
-  digitalWrite(P_LORA_TX_LED, HIGH);
+  digitalWrite(P_LORA_TX_LED, ledsEnabled() ? HIGH : LOW);
   loRaFEMControl.setTxModeEnable();
 }
 

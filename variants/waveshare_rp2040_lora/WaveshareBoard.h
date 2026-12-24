@@ -36,7 +36,7 @@ public:
   void attachDynamicPrefs(KeyValueStore* prefs) { }  // no-op
 
 #ifdef P_LORA_TX_LED
-  void onBeforeTransmit() override { digitalWrite(P_LORA_TX_LED, HIGH); }
+  void onBeforeTransmit() override { digitalWrite(P_LORA_TX_LED, ledsEnabled() ? HIGH : LOW); }
   void onAfterTransmit() override { digitalWrite(P_LORA_TX_LED, LOW); }
 #endif
 

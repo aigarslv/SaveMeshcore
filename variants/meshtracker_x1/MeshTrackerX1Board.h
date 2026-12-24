@@ -55,7 +55,7 @@ public:
 
     // set led on and wait for button release before poweroff
     #ifdef LED_PIN
-    digitalWrite(LED_PIN, HIGH);
+    if (ledsEnabled()) digitalWrite(LED_PIN, HIGH);   // confirmation LED only when LEDs are on
     #endif
     #ifdef BUTTON_PIN
     while(digitalRead(BUTTON_PIN));

@@ -166,29 +166,8 @@ uint32_t RadioLibWrapper::getEstAirtimeFor(int len_bytes) {
   return _radio->getTimeOnAir(len_bytes) / 1000;
 }
 
-#if defined(P_LORA_TX_LED)
-// Level of the generic TX LED pin. digitalRead() on an output pin is not
-// reliable on nRF52, so read the output latch there.
-static int readTxLedLevel() {
-#if defined(NRF52_PLATFORM)
-  return nrf_gpio_pin_out_read(g_ADigitalPinMap[P_LORA_TX_LED]);
-#else
-  return digitalRead(P_LORA_TX_LED);
-#endif
-}
-#endif
-
 bool RadioLibWrapper::startSendRaw(const uint8_t* bytes, int len) {
-#if defined(P_LORA_TX_LED)
-  // LEDs off: let the board hook run (FEM, fan, boost), then put the TX LED
-  // pin back to the level it had, whatever its polarity.
-  const bool keep_led_off = P_LORA_TX_LED >= 0 && !_board->ledsEnabled();
-  const int led_level = keep_led_off ? readTxLedLevel() : 0;
   _board->onBeforeTransmit();
-  if (keep_led_off) digitalWrite(P_LORA_TX_LED, led_level);
-#else
-  _board->onBeforeTransmit();
-#endif
   int err = _radio->startTransmit((uint8_t *) bytes, len);
   if (err == RADIOLIB_ERR_NONE) {
     state = STATE_TX_WAIT;

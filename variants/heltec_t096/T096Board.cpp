@@ -55,7 +55,7 @@ void T096Board::begin() {
 }
 
 void T096Board::onBeforeTransmit() {
-    digitalWrite(P_LORA_TX_LED, HIGH);   // turn TX LED on
+    digitalWrite(P_LORA_TX_LED, ledsEnabled() ? HIGH : LOW);   // turn TX LED on
     loRaFEMControl.setTxModeEnable();
 }
 

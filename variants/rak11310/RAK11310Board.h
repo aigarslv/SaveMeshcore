@@ -22,7 +22,7 @@ public:
   uint8_t getStartupReason() const override { return startup_reason; }
 
 #ifdef P_LORA_TX_LED
-  void onBeforeTransmit() override { digitalWrite(P_LORA_TX_LED, HIGH); }
+  void onBeforeTransmit() override { digitalWrite(P_LORA_TX_LED, ledsEnabled() ? HIGH : LOW); }
   void onAfterTransmit() override { digitalWrite(P_LORA_TX_LED, LOW); }
 #endif
 

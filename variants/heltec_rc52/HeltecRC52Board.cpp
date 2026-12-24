@@ -63,7 +63,7 @@ void HeltecRC52Board::shutdownPeripherals()
 }
 
 void HeltecRC52Board::onBeforeTransmit() {
-  digitalWrite(P_LORA_TX_LED, HIGH);
+  digitalWrite(P_LORA_TX_LED, ledsEnabled() ? HIGH : LOW);
 }
 
 void HeltecRC52Board::onAfterTransmit() {

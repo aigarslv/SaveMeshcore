@@ -26,7 +26,7 @@ public:
     // default TX-LED handling assumes the active LOW wiring used by the
     // Wio-E5 boards. Invert both halves here.
     void onBeforeTransmit() override {
-        digitalWrite(P_LORA_TX_LED, HIGH);   // turn TX LED on
+        digitalWrite(P_LORA_TX_LED, ledsEnabled() ? HIGH : LOW);   // turn TX LED on
     }
     void onAfterTransmit() override {
         digitalWrite(P_LORA_TX_LED, LOW);    // turn TX LED off

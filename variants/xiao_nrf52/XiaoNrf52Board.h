@@ -22,7 +22,7 @@ public:
 
 #if defined(P_LORA_TX_LED)
   void onBeforeTransmit() override {
-    digitalWrite(P_LORA_TX_LED, LOW);   // turn TX LED on
+    digitalWrite(P_LORA_TX_LED, ledsEnabled() ? LOW : HIGH);   // turn TX LED on
   }
   void onAfterTransmit() override {
     digitalWrite(P_LORA_TX_LED, HIGH);   // turn TX LED off
@@ -37,7 +37,7 @@ public:
 
   void powerOff() override {
     // set led on and wait for button release before poweroff
-    digitalWrite(PIN_LED, LOW);
+    if (ledsEnabled()) digitalWrite(PIN_LED, LOW);   // confirmation LED only when LEDs are on
 #ifdef PIN_USER_BTN
     while(digitalRead(PIN_USER_BTN) == USER_BTN_PRESSED);
 #endif

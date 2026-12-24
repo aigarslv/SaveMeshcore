@@ -36,6 +36,11 @@ void setup() {
 
   board.begin();
 
+  // LEDs stay off from here until MyMesh::begin() applies the saved "filter led"
+  // setting, so a board's boot LED does not stay lit on "off".
+  board.setChargingLedEnabled(false);
+  board.setLedsEnabled(false);
+
 #ifdef HAS_EXTERNAL_WATCHDOG
   external_watchdog.begin();
 #endif

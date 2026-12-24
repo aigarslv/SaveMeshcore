@@ -59,7 +59,7 @@ void T1Board::begin() {
 }
 
 void T1Board::onBeforeTransmit() {
-  digitalWrite(P_LORA_TX_LED, LED_STATE_ON);
+  digitalWrite(P_LORA_TX_LED, ledsEnabled() ? LED_STATE_ON : !LED_STATE_ON);
 }
 
 void T1Board::onAfterTransmit() {

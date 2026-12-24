@@ -20,7 +20,7 @@ public:
 
 #ifdef P_LORA_TX_LED
   void onBeforeTransmit() override {
-    digitalWrite(P_LORA_TX_LED, LED_STATE_ON);  // turn TX LED on
+    digitalWrite(P_LORA_TX_LED, ledsEnabled() ? LED_STATE_ON : !LED_STATE_ON);  // turn TX LED on
   }
   void onAfterTransmit() override {
     digitalWrite(P_LORA_TX_LED, !LED_STATE_ON); // turn TX LED off
@@ -36,7 +36,7 @@ public:
     NRF52Board::shutdownPeripherals();
 
     #ifdef LED_STATUS
-    digitalWrite(LED_STATUS, HIGH);
+    if (ledsEnabled()) digitalWrite(LED_STATUS, HIGH);   // confirmation LED only when LEDs are on
     #endif
     #ifdef BUTTON_PIN
     while(!digitalRead(BUTTON_PIN));
