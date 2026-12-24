@@ -13,6 +13,7 @@
 #include <helpers/ConfigSerializer.h>
 
 #define FILTER_PREFS_FILE  "/savemesh_prefs"
+#define FILTER_PREFS_BACKUP "/savemesh_prefs.bak"  // committed settings during a non-overwriting rename
 #define FILTER_PREFS_TMP   "/savemesh_prefs.tmp"   // new content is written here, then renamed over the main file
 
 // Each one-time step compares the saved f_ver against its own FIXED version
@@ -42,30 +43,18 @@ public:
   bool flowCommand(FILESYSTEM* fs, savemesh::RequestFlow& table, const char* command, char* reply);
   uint8_t version = 0;        // saved as f_ver, not visible in the CLI; missing = 0
 
-  // Set by begin() when FILTER_PREFS_FILE exists with content but cannot be read
-  // as a complete valid file, and FILTER_PREFS_TMP does not recover it. Only the
-  // main file counts: a missing file with no backup is a fresh install, and a
-  // malformed backup is discarded without setting this. While set, begin() and
-  // finishFloodMaxAdvert() do not write, so the unreadable file survives until
-  // the operator changes a setting. That explicit save() replaces it with the
-  // values the operator sees (defaults for everything else) and clears the flag.
+  // Automatic migration waits for a successful read. An explicit change can
+  // replace a malformed record, but never a file we could not open.
   bool readFailed = false;
 
-  // Loads FILTER_PREFS_FILE into a scratch object and keeps the values only if
-  // the whole file parsed. If the main file is missing or damaged but a complete
-  // FILTER_PREFS_TMP exists (an interrupted save), recovers from that file. A
-  // malformed FILTER_PREFS_TMP is deleted. If there is no usable file, imports
-  // the values an earlier SaveMeshcore build kept in /prefs.json (f_1byte and
-  // f_data), then writes the new file.
+  // Prefer a complete main record, then a committed backup, then an orphan tmp.
   void begin(FILESYSTEM* fs);
 
-  // Writes FILTER_PREFS_TMP, checks it, then replaces FILTER_PREFS_FILE. A
-  // failure before the replace leaves the old file untouched. Any stale tmp is
-  // removed first, so a leftover backup never blocks a save.
+  // Verify new content before replacing the last committed settings.
   bool save(FILESYSTEM* fs);
 
-  // True until the one-time flood.max.advert step has been recorded (f_ver 3).
-  bool floodMaxAdvertPending() const { return stepPending(version, FILTER_PREFS_V_FLOOD_MAX_ADVERT); }
+  // An unreadable record is not a request to repeat migration on every boot.
+  bool floodMaxAdvertPending() const { return !readFailed && stepPending(version, FILTER_PREFS_V_FLOOD_MAX_ADVERT); }
 
   // A one-time step introduced at step_version still has to run.
   static bool stepPending(uint8_t saved_version, uint8_t step_version) { return saved_version < step_version; }
@@ -75,7 +64,17 @@ public:
     return current > FLOOD_MAX_ADVERT_DEFAULT ? FLOOD_MAX_ADVERT_DEFAULT : current;
   }
 
-  // Records the step as done. Call only after the node prefs were saved.
+  // Retrying the filter version marker must not rewrite unchanged node prefs.
+  // If a changed cap cannot be saved, keep the step pending for the next boot.
+  template<class SaveNodePrefs>
+  void applyFloodMaxAdvert(FILESYSTEM* fs, uint8_t& cap, SaveNodePrefs saveNodePrefs) {
+    if (!floodMaxAdvertPending()) return;
+    const uint8_t previous = cap;
+    cap = migrateFloodMaxAdvert(previous);
+    if (cap == previous || saveNodePrefs()) finishFloodMaxAdvert(fs);
+  }
+
+  // Record completion only when the stored node cap already matches.
   bool finishFloodMaxAdvert(FILESYSTEM* fs) {
     if (readFailed) return false;   // do not overwrite an unreadable file; the step stays pending
     if (version < FILTER_PREFS_V_FLOOD_MAX_ADVERT) version = FILTER_PREFS_V_FLOOD_MAX_ADVERT;   // never lowers a newer version
@@ -101,6 +100,7 @@ protected:
   }
 
 private:
+  bool blocked = false;  // failed open or pending recovery of the only good copy
   bool loadFile(FILESYSTEM* fs, const char* filename, ConfigSerializer& target);
   bool loadComplete(FILESYSTEM* fs, const char* filename);   // non-empty and parses
   bool sameValues(const FilterPrefs& other) const;

@@ -45,7 +45,7 @@ The full SaveMeshcore command reference is in [docs/savemeshcore_cli.md](./docs/
 | `filter public on` | Off | Stops forwarding group messages (`GRP_TXT` and `GRP_DATA`) on the default **Public** channel. |
 | `filter public off` | | Disables the Public channel filter. |
 | `filter public` | | Shows whether the Public channel filter is on or off. |
-| `filter led off` | Off | Turns off every LED the firmware drives, to save battery. This includes the TX LED and the confirmation LED shown before a power-off. New installs and upgrades start with LEDs off, until you run `filter led on`. On T-Beam SX1262, SX1276 and S3 Supreme, off also turns off the PMU charge LED; on every other board the charge LED is wired to the charger chip and lights whenever it charges, whatever the firmware does. See [LED coverage](docs/savemeshcore_cli.md#filter-the-leds) for the boards and LEDs it controls. |
+| `filter led off` | Off | Suppresses the supported TX, status and power-off LEDs. Boot, flash activity and hardware-controlled indicators can still light. New installs and upgrades start with LEDs off, until you run `filter led on`. On T-Beam SX1262, SX1276 and S3 Supreme, off also turns off the PMU charge LED; on every other board the charge LED is wired to the charger chip and lights whenever it charges, whatever the firmware does. See [LED coverage](docs/savemeshcore_cli.md#filter-the-leds) for the boards and LEDs it controls. |
 | `filter led on` | | Stock MeshCore LED behavior: the TX LED, the NeoPixel TX LED, and on SenseCAP Solar the white heartbeat. |
 | `filter led` | | Shows the LED mode: `off` or `on`. |
 | `filter advert <0\|off\|23-254>` | 40 | Minimum hours between forwards of flood adverts from the same public key. Applies to forwarding incoming flood adverts only; the hop cap still applies. `0` or `off` disables the interval, frees about 8 KB of RAM and stops the hourly aging; adverts are then limited only by the hop cap and the other filters. Setting a non-zero value again after `0` takes effect after a reboot. A reboot clears the history. `filter advert` and the bare `filter` status line show the value (`off`, or `40h`, with `(reboot)` while a reboot is pending). |
@@ -138,7 +138,9 @@ There is no scheduled job. When MeshCore publishes a new official repeater relea
 
 The filter settings are stored in their own file, `/savemesh_prefs`, separate from the official `/prefs.json`. Official MeshCore firmware never reads or rewrites that file. You can install clean official firmware without erasing the device: all radio, identity, and region settings carry over, and the filters simply stop being applied. If you later reinstall SaveMeshcore, your saved filter choices, including `filter data off`, come back unchanged.
 
-Older SaveMeshcore builds stored these settings in `/prefs.json`. On first boot, this build copies them into `/savemesh_prefs` automatically.
+When migrating from legacy `/prefs.json`, SaveMeshcore reads both filter keys. The version 2 migration keeps the data choice and turns on 1-byte filtering once. A subsequent `filter 1byte off` persists.
+
+When a filesystem cannot rename over an existing file, the previous settings are kept in `/savemesh_prefs.bak` until the new file is in place. Recovery tries the main file, then the backup, then the temporary file. An open failure defers filter changes until a successful reboot. A malformed main file with no usable recovery copy defers the advert hop-cap migration. An explicit setting change can replace the malformed record with the current values.
 
 Settings stored in `/prefs.json`, such as `flood.max.advert 3`, are official MeshCore settings and stay as they are after moving to official firmware.
 

@@ -113,12 +113,12 @@ Before this release the filter covered only flood packets. It now also covers di
 
 **Modes:**
 
-- `off`: every LED the firmware drives stays dark.
+- `off` suppresses the supported TX, status and shutdown indicators.
 - `on`: stock MeshCore behavior.
 
 **Note:** `off` suppresses these LEDs. The radio transmit hooks still run, so fans, front-end modules and boost pins work as before.
 
-- The TX LED on every board that defines `P_LORA_TX_LED` (the generic TX LED path). The pin is returned to its level from before the transmit hook, so active-high and active-low LEDs both work.
+- The TX LED on every board that defines `P_LORA_TX_LED` (the generic TX LED path). The board hook writes the inactive level directly. This handles active-high and active-low LEDs without a brief flash at the start of TX.
 - The white NeoPixel TX LED on ESP32 boards that define `P_LORA_TX_NEOPIXEL_LED`.
 - `lilygo_tbeam_1w` (its own `LED_PIN`), `meshnology_w12` (NeoPixel) and `lilygo_techo_card` (NeoPixel) in their transmit hooks.
 - `thinknode_m5` (blue LED on the PCA9557 I/O expander, forced off when LEDs are turned off; the LED power supply (expander pin 2) and red LED (pin 3) are driven LOW as outputs when off and returned to inputs, the stock state, on `on`. The red LED's hardware blink while charging cannot be controlled), `rpi_picow` (`LED_BUILTIN`) and `wio_wm1110` (`LED_RED`) in their transmit hooks.
@@ -129,11 +129,14 @@ Before this release the filter covered only flood packets. It now also covers di
 - `lilygo_tbeam_SX1262`, `lilygo_tbeam_SX1276` and `lilygo_tbeam_supreme_SX1262`: the PMU charge LED is set to off by `filter led off`. `on` restores the stock mode (driven by the charger). On every other board the charge LED is wired to the charger chip and lights whenever it charges, whatever the firmware does.
 - SenseCAP Solar: the white heartbeat pulse, the blue TX LED, and the steady white LED during `start ota`. With LEDs off, `start ota` does not light white. The BLE advertisement and the CLI reply still show that OTA started.
 
+The power button and wake configuration still work when indicators are off. T-Echo Lite drives its active-low RGB pins high at shutdown. Reading `filter led` leaves the heartbeat timer alone.
+
 **Not covered:**
 
 | LED | Boards | Reason |
 |---|---|---|
 | Boot-time LEDs | Boards that switch an LED on in their own `begin()` (except the boards listed above) | They are lit from power-up until the saved setting is read, and stay as stock firmware leaves them unless the board handles it. |
+| Flash activity | Some nRF52 boards | The filesystem driver can pulse the built-in LED during a flash write, even with `filter led off`. |
 | Hardware-driven LEDs | Charger, solar and USB charging LEDs, Bluetooth or BLE status LEDs wired to the chip | Firmware does not control them. Charging LEDs stay on, which is intended. |
 | NeoPixels on `heltec_t114` (pin 14) and `m5stack_unit_c6l` (pin 2) | Repeater firmware | Never driven by repeater firmware (no NeoPixel driver in those builds), and WS2812s start dark. Not changed. |
 | Heltec CT62 and Pro Micro LED pins | Those boards | Meshtastic's LED pin is the battery-voltage input or LoRa MISO on MeshCore's wiring. These pins are deliberately not driven. |
@@ -150,7 +153,7 @@ Default 40 hours, range 23–254 whole hours. `filter advert 0` or `filter adver
 (any case) turns the interval off: incoming flood adverts are no longer checked
 (only the hop cap and the other filters apply), the hourly aging stops, and the
 8 KiB table is freed. The setting is saved as `0` and kept across reboots.
-Values 1–23 and above 254 are rejected and leave the setting unchanged.
+Values 1–22 and above 254 are rejected and leave the setting unchanged.
 Re-enabling from `0` needs a reboot, because the table is only allocated at
 startup. The reply is `OK - filter advert N (takes effect after reboot)`, and
 `filter advert` and the `filter` status line show `(reboot)` until then.

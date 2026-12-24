@@ -125,6 +125,15 @@ def check_power_off():
             for body in bodies(text, name):
                 m = re.search(r"\bwhile\s*\(", body)
                 if not m:
+                    # Some shutdown hooks drive active-low RGB pins without
+                    # waiting for a button. LOW can light them at power-off.
+                    variant = os.path.join(os.path.dirname(path), "variant.h")
+                    if os.path.isfile(variant) and re.search(
+                            r"(?m)^\s*#define\s+LED_STATE_ON\s+\(?(?:LOW|0)\b",
+                            strip_comments(read(variant))):
+                        for pin in re.findall(
+                                r"digitalWrite\s*\(\s*(LED_(?:RED|GREEN|BLUE))\s*,\s*LOW\s*\)", body):
+                            fail(path, "%s drives active-low %s LOW at shutdown" % (name, pin))
                     continue
                 for stmt in ungated_led_writes(body[:m.start()]):
                     fail(path, "%s lights a confirmation LED without ledsEnabled(): %s" % (name, stmt))

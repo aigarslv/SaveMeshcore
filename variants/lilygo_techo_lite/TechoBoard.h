@@ -26,13 +26,13 @@ public:
 
     digitalWrite(PIN_VBAT_MEAS_EN, LOW);
     #ifdef LED_RED
-    digitalWrite(LED_RED, LOW);
+    digitalWrite(LED_RED, ledsEnabled() ? LOW : !LED_STATE_ON);
     #endif
     #ifdef LED_GREEN
-    digitalWrite(LED_GREEN, LOW);
+    digitalWrite(LED_GREEN, ledsEnabled() ? LOW : !LED_STATE_ON);
     #endif
     #ifdef LED_BLUE
-    digitalWrite(LED_BLUE, LOW);
+    digitalWrite(LED_BLUE, ledsEnabled() ? LOW : !LED_STATE_ON);
     #endif
     #ifdef DISP_BACKLIGHT
     digitalWrite(DISP_BACKLIGHT, LOW);

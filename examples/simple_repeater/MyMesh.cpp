@@ -1125,11 +1125,8 @@ void MyMesh::begin(FILESYSTEM *fs) {
   if (_filter_prefs.advert_hours != 0 && !_advert_bloom.allocate(millis())) {
     MESH_DEBUG_PRINTLN("filter advert: no memory for the advert table, interval disabled");
   }
-  if (_filter_prefs.floodMaxAdvertPending()) {   // one-time default, the operator can change it later
-    _prefs.flood_max_advert = FilterPrefs::migrateFloodMaxAdvert(_prefs.flood_max_advert);
-    // Record the step only after the node prefs are saved, so a failed save retries next boot.
-    if (_cli.savePrefs(_fs)) _filter_prefs.finishFloodMaxAdvert(_fs);
-  }
+  _filter_prefs.applyFloodMaxAdvert(_fs, _prefs.flood_max_advert,
+                                    [this]() { return _cli.savePrefs(_fs); });
   acl.load(_fs, self_id);
   // TODO: key_store.begin();
   region_map.load(_fs);
@@ -1468,8 +1465,8 @@ static const char* ledModeName(uint8_t mode) {
 
 void MyMesh::applyLedMode() {
   bool enabled = savemesh::ledsEnabledForMode(_filter_prefs.filter_led);
-  _led_board->setChargingLedEnabled(enabled);
-  _led_board->setLedsEnabled(enabled);
+  if (_led_board->chargingLedEnabled() != enabled) _led_board->setChargingLedEnabled(enabled);
+  if (_led_board->ledsEnabled() != enabled) _led_board->setLedsEnabled(enabled);
 }
 
 void MyMesh::handleLedCommand(const char* arg, char* reply) {
@@ -1493,6 +1490,7 @@ void MyMesh::handleLedCommand(const char* arg, char* reply) {
       strcpy(reply, "Error - could not save filter settings");
       return;
     }
+    applyLedMode();
   }
   strcpy(reply, value ? "OK - LEDs enabled" : "OK - LEDs disabled");
 }
@@ -1625,7 +1623,6 @@ void MyMesh::handleCommand(uint32_t sender_timestamp, char *command, char *reply
     handleFilterCommand("public", &command[13], _filter_prefs.filter_public, reply);
   } else if (memcmp(command, "filter led", 10) == 0 && (command[10] == 0 || command[10] == ' ')) {
     handleLedCommand(&command[10], reply);
-    applyLedMode();   // also after a failed save, so the board matches the setting
   } else if (memcmp(command, "discover.neighbors", 18) == 0) {
     const char* sub = command + 18;
     while (*sub == ' ') sub++;

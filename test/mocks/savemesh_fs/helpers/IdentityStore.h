@@ -44,13 +44,15 @@ struct MockFS {
   bool fail_open = false;     // opening a file for writing fails
   bool fail_rename = false;   // every rename fails
   bool rename_fails_on_existing = false;   // like some ESP32 backends: no overwrite
+  std::string fail_read_path;
+  std::string crash_after_rename_to;
   std::string crash_after_remove;   // power is lost right after this file is removed
   bool dead = false;          // power is off: every call fails until a test clears it ("reboot")
 
   bool exists(const char* name) { return !dead && files.count(name) > 0; }
   MockFile open(const char* name) {
     MockFile f;
-    if (dead) return f;
+    if (dead || fail_read_path == name) return f;
     auto it = files.find(name);
     if (it != files.end()) f.data = &it->second;
     return f;
@@ -79,6 +81,7 @@ struct MockFS {
     std::string content = it->second;
     files.erase(it);
     files[to] = content;
+    if (crash_after_rename_to == to) dead = true;
     return true;
   }
 };
