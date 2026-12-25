@@ -20,6 +20,7 @@ SaveMeshcore releases are tested on:
 - SenseCAP Solar P1
 - Heltec T114
 - Heltec T096
+- XIAO nRF52
 - E22P radio module
 
 Firmware for other boards is built by the same release process.
