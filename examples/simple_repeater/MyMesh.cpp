@@ -2,6 +2,7 @@
 #include <algorithm>
 #include <helpers/sensors/LPPDataHelpers.h>
 #include <helpers/UTF8Helpers.h>
+#include "TempRadioTimer.h"
 
 /* ------------------------------ Config -------------------------------- */
 
@@ -1724,20 +1725,16 @@ void MyMesh::loop() {
     updateAdvertTimer(); // schedule next local advert
   }
 
-  if (set_radio_at && millisHasNowPassed(set_radio_at) && _radio->tryBeginMaintenance()) {
-    // Keep an expired timer pending until the wrapper reserves a quiet radio.
-    radio_driver.setParams(pending_freq, pending_bw, pending_sf, pending_cr);
-    _radio->endMaintenancePreservingRx();
-    set_radio_at = 0;
-    MESH_DEBUG_PRINTLN("Temp radio params");
-  }
-
-  if (revert_radio_at && millisHasNowPassed(revert_radio_at) && _radio->tryBeginMaintenance()) {
-    radio_driver.setParams(_prefs.freq, _prefs.bw, _prefs.sf, _prefs.cr);
-    _radio->endMaintenancePreservingRx();
-    revert_radio_at = 0;
-    MESH_DEBUG_PRINTLN("Radio params restored");
-  }
+  savemesh::runTempRadioTimers(set_radio_at, revert_radio_at, *_radio,
+    [this](unsigned long at) { return millisHasNowPassed(at); },
+    [this]() {
+      radio_driver.setParams(pending_freq, pending_bw, pending_sf, pending_cr);
+      MESH_DEBUG_PRINTLN("Temp radio params");
+    },
+    [this]() {
+      radio_driver.setParams(_prefs.freq, _prefs.bw, _prefs.sf, _prefs.cr);
+      MESH_DEBUG_PRINTLN("Radio params restored");
+    });
 
   // millis timer first: with an RTC chip every getCurrentTime() is an I2C transaction
   if (millisHasNowPassed(next_sensor_read)) {
