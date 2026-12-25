@@ -1,6 +1,7 @@
 #pragma once
 
 #include "CustomLLCC68.h"
+#include "SX126xSafeResetAGC.h"
 #include "RadioLibWrappers.h"
 #include "SX126xReset.h"
 
@@ -34,6 +35,7 @@ public:
   }
   float getLastRSSI() const override { return ((CustomLLCC68 *)_radio)->getRSSI(); }
   float getLastSNR() const override { return ((CustomLLCC68 *)_radio)->getSNR(); }
+  bool safeResetAGC() override { sx126xSafeResetAGC((SX126x *)_radio, getRxBoostedGainMode(), true); return true; }
 
   float packetScore(float snr, int packet_len) override {
     int sf = ((CustomLLCC68 *)_radio)->spreadingFactor;
