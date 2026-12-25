@@ -174,6 +174,9 @@ Values 1–22 and above 254 are rejected and leave the setting unchanged.
 Re-enabling from `0` needs a reboot, because the table is only allocated at
 startup. The reply is `OK - filter advert N (takes effect after reboot)`, and
 `filter advert` and the `filter` status line show `(reboot)` until then.
+If startup cannot allocate the table, those status lines and the set-command
+reply show `(no memory)` instead. `filter advert off` clears that failure state;
+a later non-zero setting then shows `(reboot)` until the next startup attempt.
 If the table is still allocated (the interval was never off since boot), the
 change is immediate and reuses the history.
 The interval applies to forwarding incoming flood adverts from the same

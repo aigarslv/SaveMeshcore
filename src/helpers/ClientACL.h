@@ -41,6 +41,44 @@ struct ClientInfo {
   } extra;
   
   bool isAdmin() const { return (permissions & PERM_ACL_ROLE_MASK) == PERM_ACL_ADMIN; }
+
+  // Compare the saved fields that a repeater login can change. out_path is left out on purpose:
+  // it is reset by every flood login and then relearned, so it must not trigger a rewrite of /s_contacts.
+  bool hasSameSavedAccess(const ClientInfo& other) const {
+    return memcmp(id.pub_key, other.id.pub_key, sizeof(id.pub_key)) == 0 &&
+           permissions == other.permissions &&
+           shared_login == other.shared_login &&
+           memcmp(shared_secret, other.shared_secret, sizeof(shared_secret)) == 0;
+  }
+
+  // True when this client has all fields required for a telemetry subscription.
+  bool hasTelemetrySubscription() const {
+    return permissions != 0 && extra.sensor.scope_region_id != 0 &&
+           extra.sensor.min_deltas_len != 0;
+  }
+
+  // Clears only the in-memory telemetry subscription state.
+  void clearTelemetrySubscription() {
+    extra.sensor.scope_region_id = 0;
+    extra.sensor.push_tag = 0;
+    extra.sensor.expiry_timestamp = 0;
+    extra.sensor.min_deltas_len = 0;
+  }
+
+  // Clears an expired subscription and reports whether it changed.
+  bool expireTelemetrySubscription(uint32_t now) {
+    if (!hasTelemetrySubscription() || now <= extra.sensor.expiry_timestamp) return false;
+    clearTelemetrySubscription();
+    return true;
+  }
+
+  // True when a periodic telemetry push should target this client at `now`.
+  // The caller supplies region_exists because that lookup needs the RegionMap.
+  bool isUsableTelemetrySubscriber(uint32_t now, bool region_exists) const {
+    if (!hasTelemetrySubscription()) return false;
+    if (now > extra.sensor.expiry_timestamp) return false;  // subscription expired
+    return region_exists;
+  }
 };
 
 #ifndef MAX_CLIENTS
