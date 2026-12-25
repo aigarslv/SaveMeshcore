@@ -28,25 +28,18 @@ static bool isValidName(const char *n) {
 }
 
 void CommonCLI::loadPrefs(FILESYSTEM* fs) {
-  if (fs->exists("/prefs.json")) {
-#if defined(RP2040_PLATFORM)
-    File file = fs->open("/prefs.json", "r");
-#else
-    File file = fs->open("/prefs.json");
-#endif
-    if (file) {
-      _prefs->loadSerial(file);   // new Serial prefs
-      file.close();
-    }
-  } else if (fs->exists("/com_prefs")) {
-    loadPrefsInt(fs, "/com_prefs");
-    if (savePrefs(fs)) {  // save to new Serial prefs
-  //    fs->remove("/com_prefs");  // remove old
+  using node_prefs_file::LoadResult;
+  _prefs_load = node_prefs_file::load(fs, *_prefs);
+  if (_prefs_load == LoadResult::MISSING && fs->exists("/com_prefs")) {
+    if (loadPrefsInt(fs, "/com_prefs")) {
+      savePrefs(fs);  // save to new Serial prefs
+    } else {
+      _prefs_load = LoadResult::UNREADABLE;   // a new file with defaults would hide the old settings
     }
   }
 }
 
-void CommonCLI::loadPrefsInt(FILESYSTEM* fs, const char* filename) {  // Legacy prefs loader
+bool CommonCLI::loadPrefsInt(FILESYSTEM* fs, const char* filename) {  // Legacy prefs loader
 #if defined(RP2040_PLATFORM)
   File file = fs->open(filename, "r");
 #else
@@ -137,24 +130,15 @@ void CommonCLI::loadPrefsInt(FILESYSTEM* fs, const char* filename) {  // Legacy 
     _prefs->cad_enabled = constrain(_prefs->cad_enabled, 0, 1); // boolean
 
     file.close();
+    return true;
   }
+  return false;
 }
 
 bool CommonCLI::savePrefs(FILESYSTEM* fs) {
-#if defined(NRF52_PLATFORM) || defined(STM32_PLATFORM)
-  fs->remove("/prefs.json");
-  File file = fs->open("/prefs.json", FILE_O_WRITE);
-#elif defined(RP2040_PLATFORM)
-  File file = fs->open("/prefs.json", "w");
-#else
-  File file = fs->open("/prefs.json", "w", true);
-#endif
-  if (file) {
-    bool success = _prefs->saveSerial(file);
-    file.close();
-    return success;
-  }
-  return false;
+  bool success = !prefsReadFailed() && node_prefs_file::save(fs, *_prefs);
+  if (!success) _save_failed = true;
+  return success;
 }
 
 #define MIN_LOCAL_ADVERT_INTERVAL   60
@@ -163,6 +147,8 @@ void CommonCLI::savePrefs() {
   if (_prefs->advert_interval * 2 < MIN_LOCAL_ADVERT_INTERVAL) {
     _prefs->advert_interval = 0;  // turn it off, now that device has been manually configured
   }
+  // An operator's change may replace a damaged file, but never one that could not be opened.
+  if (_prefs_load == node_prefs_file::LoadResult::DAMAGED) _prefs_load = node_prefs_file::LoadResult::LOADED;
   _callbacks->savePrefs();
   _prefs->clearDirty();
 }
@@ -181,6 +167,12 @@ uint8_t CommonCLI::buildAdvertData(uint8_t node_type, uint8_t* app_data) {
 }
 
 void CommonCLI::handleCommand(uint32_t sender_timestamp, char* command, char* reply) {
+  _save_failed = false;
+  runCommand(sender_timestamp, command, reply);
+  if (_save_failed) strcpy(reply, "Error: could not save, a reboot brings back the old setting");
+}
+
+void CommonCLI::runCommand(uint32_t sender_timestamp, char* command, char* reply) {
     if (_prefs->getRadioPrefs()->handleCommand(command, sender_timestamp, reply)) {   // is a radio CLI command?
       if (_prefs->getRadioPrefs()->isDirty()) { savePrefs(); }
       return;

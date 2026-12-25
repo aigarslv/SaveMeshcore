@@ -9,6 +9,7 @@
 #include <helpers/CommonRadioPrefs.h>
 #include <helpers/CommonGpsPrefs.h>
 #include <helpers/DynamicConfigSerializer.h>
+#include <helpers/NodePrefsFile.h>
 
 #if defined(WITH_RS232_BRIDGE) || defined(WITH_ESPNOW_BRIDGE)
 #define WITH_BRIDGE
@@ -345,10 +346,14 @@ class CommonCLI {
   RegionMap* _region_map;
   ClientACL* _acl;
   char tmp[PRV_KEY_SIZE*2 + 4];
+  node_prefs_file::LoadResult _prefs_load = node_prefs_file::LoadResult::MISSING;
+  bool _save_failed = false;
 
   mesh::RTCClock* getRTCClock() { return _rtc; }
   void savePrefs();
-  void loadPrefsInt(FILESYSTEM* _fs, const char* filename);
+  bool loadPrefsInt(FILESYSTEM* _fs, const char* filename);
+
+  void runCommand(uint32_t sender_timestamp, char* command, char* reply);
 
   void handleRegionCmd(char* command, char* reply);
   void handleGetCmd(uint32_t sender_timestamp, char* command, char* reply);
@@ -360,6 +365,11 @@ public:
 
   void loadPrefs(FILESYSTEM* _fs);
   bool savePrefs(FILESYSTEM* _fs);
+  // Saved settings exist but could not be read completely. Nothing is saved automatically then.
+  bool prefsReadFailed() const {
+    return _prefs_load == node_prefs_file::LoadResult::DAMAGED ||
+           _prefs_load == node_prefs_file::LoadResult::UNREADABLE;
+  }
   void handleCommand(uint32_t sender_timestamp, char* command, char* reply);
   uint8_t buildAdvertData(uint8_t node_type, uint8_t* app_data);
 };

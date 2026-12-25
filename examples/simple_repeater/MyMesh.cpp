@@ -1156,6 +1156,9 @@ void MyMesh::begin(FILESYSTEM *fs) {
   if (_filter_prefs.advert_hours != 0 && !_advert_bloom.allocate(filterMillis())) {
     MESH_DEBUG_PRINTLN("filter advert: no memory for the advert table, interval disabled");
   }
+  // The one-time steps below compare and change node settings, so they wait until those can be read.
+  if (_cli.prefsReadFailed()) _filter_prefs.readFailed = true;
+
   _filter_prefs.applyFloodMaxAdvert(_fs, _prefs.flood_max_advert,
                                     [this]() { return _cli.savePrefs(_fs); });
 #if defined(CUSTOM_STM32WLX_WRAPPER_BUILD)
