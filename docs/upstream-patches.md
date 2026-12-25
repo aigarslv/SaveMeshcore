@@ -48,20 +48,23 @@ The check uses safe commit mappings, review-only commit mappings, issue and pull
 | `radio-maintenance` | #39 | auto | Final receiver recovery and deliberate RX-buffer handling (`c759b290`). | issue/PR 2062 hint |
 | `safe-agc-reset` | #38 | auto | Safe SX126x and LR11x0 reset policy (`0cf9eea6`). | PRs 3749 and 4068; review another implementation |
 | `quiet-agc-reset` | #38 | auto | Quiet-channel AGC deferral (`a7557567`). | PR 3752; review another implementation |
-| `agc-reset-result` | #39 | auto | Final bounded retry, explicit result, gain-cache, and STM32WL migration policy (`6bea8982`). | only here |
-| `fresh-defaults` | #39 | auto | Final fresh repeater radio and power defaults (`23ac5cb7`). | SaveMeshcore policy choice |
+| `agc-reset-result` | #39 | auto | Final bounded retry, explicit result, gain-cache, and STM32WL migration policy (`6bea8982`), and no sleep during a quick retry (`bfff82dc`, #49). | only here |
+| `fresh-defaults` | #39 | auto | Final fresh repeater radio and power defaults (`23ac5cb7`) and their guide text (`61437d14`, #49). | SaveMeshcore policy choice |
 | `rak4631-leds` | #37 | auto | RAK4631 LEDs off after shutdown. | safely mapped upstream |
 | `gat562-power` | #37 | auto | GAT562 30S GPS and radio power. | safely mapped upstream |
-| `retune` | #37 | auto | Runtime radio reservation (`c93f9990`). The earlier upstream retune commits do not include the final reservation behavior. | earlier version on `dev`; review-only mapping |
+| `retune` | #37 | auto | Runtime radio reservation (`c93f9990`) and tempradio timers that always end on the saved preset (`149c2bea`, #49). The earlier upstream retune commits do not include the final reservation behavior. | earlier version on `dev`; review-only mapping |
 | `nrf52-timers` | #39 | auto | Final monotonic nRF52 timers and bridge scheduling (`dd5df293`). | earlier version on `dev`; review-only mapping |
 | `airtime-refill` | #39 | auto | Final whitespace-clean fractional airtime-budget refill (`1091af7b`). | upstream commit is review-only |
-| `agc-bit-sx1262` | #37 | auto | Final SX1262 0x8B5 implementation (`4fd1e7c8`). | earlier SX1262 version on `dev`; review-only mapping |
-| `agc-bit-sx1268-llcc68` | #37 | auto | 0x8B5 support for SX1268 and LLCC68 (`8096cb75`). | only here; related to issue/PR 3824 |
+| `agc-bit-sx1262` | #37 | auto | Final SX1262 0x8B5 implementation (`4fd1e7c8`) with a checked register read (`bfbb1469`, #49). | earlier SX1262 version on `dev`; review-only mapping |
+| `agc-bit-sx1268-llcc68` | #37 | auto | 0x8B5 support for SX1268 and LLCC68 (`8096cb75`) with a checked register read (`bd4a4a8d`, #49). | only here; related to issue/PR 3824 |
 | `nrf52-watchdog` | #37 | auto | nRF52 90 s watchdog and larger serial buffer. | safely mapped upstream, but with 30 s: [set 90 s again](#keep-the-watchdog-at-90-seconds) |
-| `acl-telemetry-bloom` | #39 | auto | Final ACL-write, subscription-gated telemetry, expiry, and Bloom-allocation behavior (`ef80972a`). | issue 4165 covers the RTC portion; the rest are SaveMeshcore choices |
+| `acl-telemetry-bloom` | #39 | auto | Final ACL-write, subscription-gated telemetry, expiry, and Bloom-allocation behavior (`ef80972a`) and its CI tests (`1560a24d`, #49). | issue 4165 covers the RTC portion; the rest are SaveMeshcore choices |
 | `esp32-sleep` | #36 | auto | ESP32 powersaving after 24.9 days. | only here |
 | `sensecap-boot-lock` | #40 | auto | SenseCAP Solar power management, low-voltage boot lock, and radio shutdown. | safely mapped upstream from PR 4004 |
 | `cryptocell-sleep` | #41 | auto | Clear the nRF52 CryptoCell interrupt before sleep. | only here |
+| `safe-node-prefs` | #49 | auto | Verified, power-safe saving of `/prefs.json`, a CLI error when a save fails, and no automatic saves after a failed read. | PR 3763 is open and covers more files; review another implementation |
+| `timed-work-sleep` | #49 | auto | Stay awake for a tempradio change or a delayed received packet that is due within one sleep period. | only here |
+| `rxgain-save` | #49 | auto | Save `radio.rxgain` only when the radio accepts it. | only here |
 
 The `agc-reset-result` search hint matches the final `AGCResetResult::SUCCEEDED` branch in `src/Dispatcher.cpp`; it does not use the obsolete over-escaped `if (_radio->resetAGC())` expression.
 
