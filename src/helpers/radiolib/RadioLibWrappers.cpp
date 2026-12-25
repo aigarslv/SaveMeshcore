@@ -2,11 +2,15 @@
 #define RADIOLIB_STATIC_ONLY 1
 #include "RadioLibWrappers.h"
 #include "RadioStatePolicy.h"
+#include "ReceiverRecoveryPolicy.h"
 
 #define NUM_NOISE_FLOOR_SAMPLES  64
 #define SAMPLING_THRESHOLD  14
 
 #define RX_CHECK_INTERVAL_MILLIS  1000
+#if defined(ESP32)
+  #define ESP32_RX_CONFIRM_DELAY_MILLIS  10
+#endif
 
 static volatile uint8_t state = radio_state::IDLE;
 
@@ -107,12 +111,39 @@ void RadioLibWrapper::checkReceiver() {
   }
 
   bool stopped = isRxStopped();
+#if defined(ESP32)
+  // A sleeping repeater may not run the next periodic check for many seconds. Confirm the stopped
+  // mode after a bounded delay in this wake instead, and re-check RX_DONE before touching Rx.
+  _rx_stopped_seen = false;
+  if (stopped) {
+    delay(ESP32_RX_CONFIRM_DELAY_MILLIS);
+    if (state != radio_state::RX) return;
+    if (_radio->checkIrq(RADIOLIB_IRQ_RX_DONE) > 0) {
+      MESH_DEBUG_PRINTLN("RadioLibWrapper: missed RX_DONE interrupt");
+      setFlag();
+      return;
+    }
+    bool second_stopped = isRxStopped();
+    if (state != radio_state::RX) return;
+    if (_radio->checkIrq(RADIOLIB_IRQ_RX_DONE) > 0) {
+      MESH_DEBUG_PRINTLN("RadioLibWrapper: missed RX_DONE interrupt");
+      setFlag();
+      return;
+    }
+    stopped = radio_recovery::stoppedReceiverConfirmed(stopped, second_stopped);
+  }
+  if (stopped) {
+    MESH_DEBUG_PRINTLN("RadioLibWrapper: radio left Rx, restarting it");
+    idle();   // recvRaw() restarts Rx
+  }
+#else
   if (stopped && _rx_stopped_seen) {   // two checks in a row, so not a one-off bad read
     MESH_DEBUG_PRINTLN("RadioLibWrapper: radio left Rx, restarting it");
     idle();   // recvRaw() restarts Rx
     stopped = false;
   }
   _rx_stopped_seen = stopped;
+#endif
 }
 
 void RadioLibWrapper::loop() {
