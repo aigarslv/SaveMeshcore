@@ -1,6 +1,7 @@
 name: SaveMeshcore Repeater Release
 
-# Builds every repeater target and publishes only after every target succeeds.
+# Builds every repeater target, except those in SKIPPED_TARGETS, and publishes only
+# after every target succeeds.
 # Accepted tags:
 #   repeater-vX.Y.Z-savemesh
 #   repeater-vX.Y.Z-savemesh.N  (SaveMeshcore patch revision)
@@ -88,9 +89,14 @@ jobs:
       - name: List repeater targets
         id: targets
         shell: bash
+        env:
+          # Boards left out of releases, separated by spaces.
+          # LilyGo_T3_STM32: its 224 KB of flash is almost full.
+          SKIPPED_TARGETS: LilyGo_T3_STM32_repeater
         run: |
           set -euo pipefail
-          targets=$(bash build.sh get-repeater-firmwares-to-build | jq -R -s -c 'split("\n") | map(select(length > 0))')
+          targets=$(bash build.sh get-repeater-firmwares-to-build \
+            | jq -R -s -c --arg skipped "$SKIPPED_TARGETS" 'split("\n") | map(select(length > 0)) - ($skipped | split(" "))')
           count=$(echo "$targets" | jq length)
           if [[ "$count" -eq 0 ]]; then
             echo 'No repeater targets found.' >&2
