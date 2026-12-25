@@ -43,7 +43,7 @@ public:
   bool isSendComplete() override;
   void onSendFinished() override;
   bool tryBeginMaintenance() override;
-  void endMaintenance() override;
+  void endMaintenancePreservingRx() override;
   bool isInRecvMode() const override;
   bool isChannelActive();
 

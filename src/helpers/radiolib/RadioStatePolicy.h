@@ -36,7 +36,7 @@ inline uint8_t cancelMaintenance(uint8_t maintenance_state, uint8_t previous_sta
   return previous_state | (maintenance_state & INT_READY);
 }
 
-inline uint8_t finishMaintenance(uint8_t maintenance_state) {
+inline uint8_t finishMaintenancePreservingRx(uint8_t maintenance_state) {
   return IDLE | (maintenance_state & INT_READY);
 }
 

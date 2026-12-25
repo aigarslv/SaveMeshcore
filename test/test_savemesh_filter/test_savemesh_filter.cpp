@@ -29,9 +29,10 @@ TEST(RadioMaintenancePolicy, PreservesInterruptWhenCancellingOrFinishing) {
   EXPECT_EQ(radio_state::cancelMaintenance(radio_state::MAINTENANCE | radio_state::INT_READY,
                                            radio_state::RX),
             radio_state::RX | radio_state::INT_READY);
-  EXPECT_EQ(radio_state::finishMaintenance(radio_state::MAINTENANCE), radio_state::IDLE);
-  EXPECT_EQ(radio_state::finishMaintenance(radio_state::MAINTENANCE | radio_state::INT_READY),
-            radio_state::INT_READY);
+  EXPECT_EQ(radio_state::finishMaintenancePreservingRx(radio_state::MAINTENANCE), radio_state::IDLE);
+  EXPECT_EQ(
+      radio_state::finishMaintenancePreservingRx(radio_state::MAINTENANCE | radio_state::INT_READY),
+      radio_state::INT_READY);
 }
 
 TEST(RadioMaintenancePolicy, CancelsForSoftwareOrHardwareReceiveState) {
@@ -47,12 +48,12 @@ TEST(RadioMaintenancePolicy, CancelsForSoftwareOrHardwareReceiveState) {
 }
 
 TEST(RadioMaintenancePolicy, ResumesOnlyWithoutPendingInterrupt) {
-  uint8_t finished = radio_state::finishMaintenance(radio_state::MAINTENANCE);
+  uint8_t finished = radio_state::finishMaintenancePreservingRx(radio_state::MAINTENANCE);
   EXPECT_TRUE(radio_state::shouldResumeReceive(finished));
   EXPECT_EQ(radio_state::receiveStarted(finished), radio_state::RX);
 
-  finished = radio_state::finishMaintenance(radio_state::MAINTENANCE |
-                                             radio_state::INT_READY);
+  finished = radio_state::finishMaintenancePreservingRx(
+      radio_state::MAINTENANCE | radio_state::INT_READY);
   EXPECT_FALSE(radio_state::shouldResumeReceive(finished));
   EXPECT_EQ(radio_state::receiveStarted(finished), radio_state::INT_READY);
 }

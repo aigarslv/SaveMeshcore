@@ -52,7 +52,7 @@ void RadioLibWrapper::setTxPower(int8_t dbm) {
 void RadioLibWrapper::idle() {
   _radio->standby();
 
-  // Runtime maintenance owns the state until endMaintenance(). An RX_DONE raised
+  // Runtime maintenance owns the state until endMaintenancePreservingRx(). An RX_DONE raised
   // during standby must remain visible to recvRaw() after maintenance completes.
   noInterrupts();
   if (!radio_state::isMaintenance(state)) state = radio_state::IDLE;
@@ -170,12 +170,12 @@ bool RadioLibWrapper::tryBeginMaintenance() {
   return reserved;
 }
 
-void RadioLibWrapper::endMaintenance() {
+void RadioLibWrapper::endMaintenancePreservingRx() {
   bool resume_receive = false;
 
   noInterrupts();
   if (radio_state::isMaintenance(state)) {
-    state = radio_state::finishMaintenance(state);
+    state = radio_state::finishMaintenancePreservingRx(state);
     resume_receive = radio_state::shouldResumeReceive(state);
   }
   interrupts();
