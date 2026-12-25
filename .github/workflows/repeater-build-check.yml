@@ -24,12 +24,12 @@ jobs:
           - RAK_4631_repeater           # nRF52
           - RAK_4631_repeater_ethernet  # nRF52 + Ethernet
           - PicoW_repeater              # RP2040
-          - wio-e5_repeater             # STM32WL, ~64 KB flash
-          - wio-e5-mini_repeater        # STM32WL, ~64 KB flash
-          - LilyGo_T3_STM32_repeater    # STM32WL, ~64 KB flash
-          - RAK_3x72_repeater           # STM32WL, ~64 KB flash
-          - Tiny_Relay_repeater         # STM32WL, ~64 KB flash
-          - nucleo_wl55jc_repeater      # STM32WL, ~64 KB flash
+          - wio-e5_repeater             # STM32WL, flash headroom checked
+          - wio-e5-mini_repeater        # STM32WL, flash headroom checked
+          - LilyGo_T3_STM32_repeater    # STM32WL, flash headroom checked
+          - RAK_3x72_repeater           # STM32WL, flash headroom checked
+          - Tiny_Relay_repeater         # STM32WL, flash headroom checked
+          - nucleo_wl55jc_repeater      # STM32WL, flash headroom checked
           - LilyGo_Tlora_C6_repeater_   # ESP32-C6
           - wio_wm1110_repeater         # LR1110 (nRF52)
           - Tbeam_SX1276_repeater       # SX1276 (ESP32)
