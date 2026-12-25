@@ -128,7 +128,7 @@ TEST(DispatcherAGC, FailedResetRetriesAfterFiveSecondsAndSuccessClearsRetry) {
   EXPECT_EQ(radio.reset_attempts, 2);
 }
 
-TEST(DispatcherAGC, QuietChannelDeferralRetriesSoonAndBypassesSuppression) {
+TEST(DispatcherAGC, QuietChannelDeferralKeepsNormalCadence) {
   TestClock clock;
   TestRadio radio;
   TestPacketManager manager;
@@ -147,16 +147,20 @@ TEST(DispatcherAGC, QuietChannelDeferralRetriesSoonAndBypassesSuppression) {
   dispatcher.loop();   // recent RX defers the normally scheduled reset
   ASSERT_EQ(radio.reset_attempts, 1);
 
-  clock.now += RETRY_MS;
-  dispatcher.loop();   // strict deadline: not yet
+  clock.now += RETRY_MS + 1;
+  dispatcher.loop();   // an ordinary deferral must not enter fast retry
+  EXPECT_EQ(radio.reset_attempts, 1);
+
+  clock.now = 2 * RESET_INTERVAL_MS + 2;
+  dispatcher.loop();   // strict normal deadline: not yet
   EXPECT_EQ(radio.reset_attempts, 1);
 
   clock.now++;
-  dispatcher.loop();   // pending retry bypasses quiet-channel suppression
+  dispatcher.loop();
   EXPECT_EQ(radio.reset_attempts, 2);
 }
 
-TEST(DispatcherAGC, QueuedTransmitDefersResetOnShortRetryCadence) {
+TEST(DispatcherAGC, QueuedTransmitDeferralKeepsNormalCadence) {
   TestClock clock;
   TestRadio radio;
   TestPacketManager manager;
@@ -174,28 +178,64 @@ TEST(DispatcherAGC, QueuedTransmitDefersResetOnShortRetryCadence) {
 
   manager.setQueued(false);
   clock.now += RETRY_MS + 1;
+  dispatcher.loop();   // an ordinary deferral must not enter fast retry
+  EXPECT_EQ(radio.reset_attempts, 0);
+
+  clock.now = 1 + RESET_INTERVAL_MS;
+  dispatcher.loop();   // strict normal deadline: not yet
+  EXPECT_EQ(radio.reset_attempts, 0);
+
+  clock.now++;
   dispatcher.loop();
   EXPECT_EQ(radio.reset_attempts, 1);
 }
 
-TEST(DispatcherAGC, ActiveTransmitReturnsBeforeResetAttempt) {
+TEST(DispatcherAGC, FailedResetQueuedTransmitRetainsRetryCadence) {
   TestClock clock;
   TestRadio radio;
   TestPacketManager manager;
   TestDispatcher dispatcher(radio, clock, manager);
-  radio.reset_succeeds = true;
-  radio.estimated_airtime = 10000;   // TX timeout remains later than the AGC retry
-  manager.setDueOutbound();
   dispatcher.begin();
 
-  clock.now = 2;
-  dispatcher.loop();   // queued TX defers AGC, then starts transmitting
-  ASSERT_TRUE(radio.send_started);
-  ASSERT_EQ(radio.reset_attempts, 0);
+  dispatcher.loop();   // t=1: first attempt fails
+  ASSERT_EQ(radio.reset_attempts, 1);
 
-  clock.now = 2 + RETRY_MS + 1;
+  manager.setQueued(true);
+  clock.now = 1 + RETRY_MS + 1;
+  dispatcher.loop();   // queued TX blocks the pending failed-reset retry
+  ASSERT_EQ(radio.reset_attempts, 1);
+
+  manager.setQueued(false);
+  radio.reset_succeeds = true;
+  clock.now += RETRY_MS;
+  dispatcher.loop();   // strict retry deadline: not yet
+  EXPECT_EQ(radio.reset_attempts, 1);
+
+  clock.now++;
+  dispatcher.loop();
+  EXPECT_EQ(radio.reset_attempts, 2);
+}
+
+TEST(DispatcherAGC, PendingRetryDoesNotRunDuringActiveTransmit) {
+  TestClock clock;
+  TestRadio radio;
+  TestPacketManager manager;
+  TestDispatcher dispatcher(radio, clock, manager);
+  radio.estimated_airtime = 10000;   // TX timeout remains later than the AGC retry
+  dispatcher.begin();
+
+  dispatcher.loop();   // t=1: first attempt fails
+  ASSERT_EQ(radio.reset_attempts, 1);
+
+  manager.setDueOutbound();
+  clock.now = 2;
+  dispatcher.loop();
+  ASSERT_TRUE(radio.send_started);
+  ASSERT_EQ(radio.reset_attempts, 1);
+
+  clock.now = 1 + RETRY_MS + 1;
   dispatcher.loop();   // active TX returns before the due retry
-  EXPECT_EQ(radio.reset_attempts, 0);
+  EXPECT_EQ(radio.reset_attempts, 1);
 }
 
 }  // namespace

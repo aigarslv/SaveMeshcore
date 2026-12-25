@@ -8,12 +8,12 @@ inline bool completed(bool reset_result) {
   return reset_result;
 }
 
-inline bool pendingAfter(bool success) {
-  return !success;
+inline bool pendingAfter(bool pending, bool attempted, bool success) {
+  return attempted ? !success : pending;
 }
 
-inline int nextDelay(bool success, int normal_interval) {
-  return success ? normal_interval : RETRY_MILLIS;
+inline int nextDelay(bool pending, int normal_interval) {
+  return pending ? RETRY_MILLIS : normal_interval;
 }
 
 inline int pendingDelay(bool pending, int normal_interval) {
