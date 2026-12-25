@@ -28,6 +28,12 @@ TEST(TelemetryDeltas, RejectsAnEmptyList) {
   EXPECT_FALSE(complete({ 1, LPP_VOLTAGE }));
 }
 
+TEST(TelemetryDeltas, RejectsAPartialEntryAfterACompleteOne) {
+  EXPECT_FALSE(complete({ 1, LPP_DIGITAL_INPUT, 1, 2 }));
+  EXPECT_FALSE(complete({ 1, LPP_DIGITAL_INPUT, 1, 2, LPP_VOLTAGE }));
+  EXPECT_TRUE(complete({ 1, LPP_DIGITAL_INPUT, 1, 2, LPP_VOLTAGE, 0, 10 }));
+}
+
 int main(int argc, char** argv) {
   ::testing::InitGoogleTest(&argc, argv);
   return RUN_ALL_TESTS();
