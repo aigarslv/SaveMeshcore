@@ -2,7 +2,7 @@
 
 #include "CustomLLCC68.h"
 #include "RadioLibWrappers.h"
-#include "SX126xReset.h"
+#include "SX126xSafeResetAGC.h"
 
 class CustomLLCC68Wrapper : public RadioLibWrapper {
 public:
@@ -42,9 +42,8 @@ public:
   uint8_t getSpreadingFactor() const override { return ((CustomLLCC68 *)_radio)->spreadingFactor; }
 
   bool doResetAGC() override {
-    sx126xResetAGC((SX126x *)_radio, requestedRxBoostedGainMode(),
-                    shouldApplyAgcLockupPatch());
-    return true;
+    return sx126xSafeResetAGC((SX126x *)_radio, requestedRxBoostedGainMode(),
+                              shouldApplyAgcLockupPatch());
   }
 
   bool shouldApplyAgcLockupPatch() const override { return true; }
