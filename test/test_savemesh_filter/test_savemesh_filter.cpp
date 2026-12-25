@@ -8,12 +8,26 @@
 
 using namespace mesh;
 
-TEST(RadioRetunePolicy, AllowsOnlyIdleOrQuietReceiveState) {
+TEST(RadioMaintenancePolicy, ReservesOnlyIdleOrQuietReceiveState) {
   for (uint16_t state = 0; state <= UINT8_MAX; state++) {
     bool expected = state == radio_state::IDLE || state == radio_state::RX;
-    EXPECT_EQ(radio_state::canReconfigure(state, false), expected) << state;
+    EXPECT_EQ(radio_state::canBeginMaintenance(state), expected) << state;
   }
-  EXPECT_FALSE(radio_state::canReconfigure(radio_state::RX, true));
+}
+
+TEST(RadioMaintenancePolicy, PreservesInterruptWhenCancellingOrFinishing) {
+  EXPECT_TRUE(radio_state::isMaintenance(radio_state::MAINTENANCE));
+  EXPECT_TRUE(radio_state::isMaintenance(radio_state::MAINTENANCE | radio_state::INT_READY));
+  EXPECT_FALSE(radio_state::isMaintenance(radio_state::RX | radio_state::INT_READY));
+
+  EXPECT_EQ(radio_state::cancelMaintenance(radio_state::MAINTENANCE, radio_state::RX),
+            radio_state::RX);
+  EXPECT_EQ(radio_state::cancelMaintenance(radio_state::MAINTENANCE | radio_state::INT_READY,
+                                           radio_state::RX),
+            radio_state::RX | radio_state::INT_READY);
+  EXPECT_EQ(radio_state::finishMaintenance(radio_state::MAINTENANCE), radio_state::IDLE);
+  EXPECT_EQ(radio_state::finishMaintenance(radio_state::MAINTENANCE | radio_state::INT_READY),
+            radio_state::INT_READY);
 }
 
 static Packet packet(uint8_t route, uint8_t type, uint8_t hash_size = 1, uint8_t hops = 0) {

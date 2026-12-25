@@ -51,7 +51,12 @@ void RadioLibWrapper::setTxPower(int8_t dbm) {
 
 void RadioLibWrapper::idle() {
   _radio->standby();
-  state = radio_state::IDLE;   // need another startReceive()
+
+  // Runtime maintenance owns the state until endMaintenance(). An RX_DONE raised
+  // during standby must remain visible to recvRaw() after maintenance completes.
+  noInterrupts();
+  if (!radio_state::isMaintenance(state)) state = radio_state::IDLE;
+  interrupts();
 }
 
 void RadioLibWrapper::triggerNoiseFloorCalibrate(int threshold) {
@@ -116,13 +121,40 @@ void RadioLibWrapper::startRecv() {
   }
 }
 
-bool RadioLibWrapper::canReconfigure() {
-  uint8_t current = state;
-  if (!radio_state::canReconfigure(current, false)) return false;
-  if (isReceivingPacket()) return false;
+bool RadioLibWrapper::tryBeginMaintenance() {
+  uint8_t previous_state;
 
-  // Re-read after querying the chip so an interrupt raised during that query also defers the retune.
-  return radio_state::canReconfigure(state, false);
+  // Reserve with interrupts off only for the state transition. SPI stays outside
+  // this critical section because isReceivingPacket() may query the radio.
+  noInterrupts();
+  previous_state = state;
+  bool reserved = radio_state::canBeginMaintenance(previous_state);
+  if (reserved) state = radio_state::MAINTENANCE;
+  interrupts();
+  if (!reserved) return false;
+
+  bool receiving_packet = isReceivingPacket();
+
+  // An ISR may have completed RX while the chip was queried. In that case,
+  // cancel the reservation without consuming INT_READY so recvRaw() sees it.
+  noInterrupts();
+  if (receiving_packet || (state & radio_state::INT_READY)) {
+    state = radio_state::cancelMaintenance(state, previous_state);
+    reserved = false;
+  }
+  interrupts();
+
+  // A preamble can begin after the query and before standby because these radios
+  // expose no preamble-start state event. RX_DONE after reservation is preserved.
+  return reserved;
+}
+
+void RadioLibWrapper::endMaintenance() {
+  noInterrupts();
+  if (radio_state::isMaintenance(state)) {
+    state = radio_state::finishMaintenance(state);
+  }
+  interrupts();
 }
 
 bool RadioLibWrapper::isInRecvMode() const {

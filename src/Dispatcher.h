@@ -70,9 +70,15 @@ public:
   virtual void resetAGC() { }
 
   /**
-   * \returns true when runtime radio parameters can be changed without interrupting radio work.
+   * \brief Atomically reserve an idle radio for runtime maintenance.
+   * \returns true when maintenance may proceed. The caller must then call endMaintenance().
    */
-  virtual bool canReconfigure() { return false; }
+  virtual bool tryBeginMaintenance() { return false; }
+
+  /**
+   * \brief Release a successful runtime-maintenance reservation.
+   */
+  virtual void endMaintenance() { }
 
   virtual bool isInRecvMode() const = 0;
 
