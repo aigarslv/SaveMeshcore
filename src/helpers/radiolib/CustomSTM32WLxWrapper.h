@@ -41,8 +41,18 @@ public:
   }
   uint8_t getSpreadingFactor() const override { return ((CustomSTM32WLx *)_radio)->spreadingFactor; }
 
+  bool shouldApplyAgcLockupPatch() const override { return false; }
+  bool supportsRxBoostedGain() const override { return true; }
+  bool setRxBoostedGainMode(bool en) override {
+    bool success = ((CustomSTM32WLx *)_radio)->setRxBoostedGainMode(en) == RADIOLIB_ERR_NONE;
+    return rememberRxBoostedGainMode(en, success);
+  }
+  bool getRxBoostedGainMode() const override {
+    return ((CustomSTM32WLx *)_radio)->getRxBoostedGainMode();
+  }
+
   bool doResetAGC() override {
-    return resetSX126xAGC((SX126x *)_radio, getRxBoostedGainMode(),
+    return resetSX126xAGC((SX126x *)_radio, requestedRxBoostedGainMode(),
                           shouldApplyAgcLockupPatch());
   }
 };
