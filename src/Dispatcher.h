@@ -17,6 +17,15 @@ public:
 };
 
 /**
+ * \brief Result of an AGC reset request.
+ */
+enum class AGCResetResult : uint8_t {
+  DEFERRED,   // maintenance was not reserved, so no reset was attempted
+  SUCCEEDED,
+  FAILED      // maintenance was reserved, but the reset did not complete
+};
+
+/**
  * \brief  Abstraction of this device's packet radio.
 */
 class Radio {
@@ -67,7 +76,27 @@ public:
 
   virtual void setCADEnabled(bool enable) { }
 
-  virtual void resetAGC() { }
+  /**
+   * \returns DEFERRED if no reset was attempted, SUCCEEDED if it completed, or FAILED after
+   *          an unsuccessful maintenance attempt.
+   */
+  virtual AGCResetResult resetAGC() { return AGCResetResult::DEFERRED; }
+
+  /**
+   * \brief Atomically reserve an idle radio for runtime maintenance.
+   * \returns true when maintenance may proceed. The caller must then call endMaintenancePreservingRx().
+   */
+  virtual bool tryBeginMaintenance() { return false; }
+
+  /**
+   * \brief Release maintenance without consuming a completed receive buffer.
+   */
+  virtual void endMaintenancePreservingRx() { }
+
+  /**
+   * \brief Release maintenance after invalidating any completed receive buffer.
+   */
+  virtual void endMaintenanceDiscardingRx() { }
 
   virtual bool isInRecvMode() const = 0;
 
@@ -110,6 +139,7 @@ typedef uint32_t  DispatcherAction;
 #define ERR_EVENT_FULL              (1 << 0)
 #define ERR_EVENT_CAD_TIMEOUT       (1 << 1)
 #define ERR_EVENT_STARTRX_TIMEOUT   (1 << 2)
+#define ERR_EVENT_WATCHDOG_RESET    (1 << 3)
 #define ERR_EVENT_DIAG1             (1 << 8)    // role-specific error flag
 
 /**
@@ -123,10 +153,13 @@ class Dispatcher {
   unsigned long cad_busy_start;
   unsigned long radio_nonrx_start;
   unsigned long next_floor_calib_time, next_agc_reset_time;
+  unsigned long last_rx_good_time, last_agc_reset_time;
+  bool agc_reset_retry_pending;
   bool  prev_isrecv_mode;
   uint32_t n_sent_flood, n_sent_direct;
   uint32_t n_recv_flood, n_recv_direct;
   unsigned long tx_budget_ms;
+  float tx_budget_carry;
   unsigned long last_budget_update;
   unsigned long duty_cycle_window_ms;
 
@@ -147,10 +180,13 @@ protected:
     next_tx_time = ms.getMillis();
     cad_busy_start = 0;
     next_floor_calib_time = next_agc_reset_time = 0;
+    last_rx_good_time = last_agc_reset_time = 0;
+    agc_reset_retry_pending = false;
     _err_flags = 0;
     radio_nonrx_start = 0;
     prev_isrecv_mode = true;
     tx_budget_ms = 0;
+    tx_budget_carry = 0;
     last_budget_update = 0;
     duty_cycle_window_ms = 3600000;
   }

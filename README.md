@@ -1,6 +1,9 @@
-# Official MeshCore repeater firmware with the SaveMeshcore filters (1-byte and GRP_DATA, advert limiting, request flow limiting, LED control).
+# Official MeshCore repeater firmware with the SaveMeshcore filters (1-byte and GRP_DATA, advert limiting, request flow limiting, LED control) and Chip Flash memory saver.
 
 This fork follows the latest official MeshCore repeater release and adds configurable packet filtering and LED control to repeater firmware, to cut mesh airtime and save battery. LEDs are off by default (`filter led off`) to save power; `filter led on` restores stock behaviour. See [the LED filter docs](docs/savemeshcore_cli.md#filter-the-leds). It does not follow the upstream development branches. 
+
+**Chip Flash memory saver.** SaveMeshcore avoids unnecessary writes to the chip's flash memory, reducing flash wear and helping the memory last longer. For example, a repeated admin login that does not change the stored ACL no longer rewrites `/s_contacts`.
+
 SaveMeshcore is for **repeater firmware only**. Most changes are in `examples/simple_repeater`; LED control also adds small hooks to the core radio and board code. This fork builds and checks only repeater targets. For companion, room server, or sensor firmware, use official MeshCore.
 
 The filter commands are available only in repeater firmware. Changes are saved immediately and remain active after reboot; the one exception is turning `filter advert` back on after `0`, which takes effect after a reboot. Run a command without a value to show its current state.
@@ -48,7 +51,7 @@ The full SaveMeshcore command reference is in [docs/savemeshcore_cli.md](./docs/
 | `filter led off` | Off | Suppresses the supported TX, status and power-off LEDs. Boot, flash activity and hardware-controlled indicators can still light. New installs and upgrades start with LEDs off, until you run `filter led on`. On T-Beam SX1262, SX1276 and S3 Supreme, off also turns off the PMU charge LED; on every other board the charge LED is wired to the charger chip and lights whenever it charges, whatever the firmware does. See [LED coverage](docs/savemeshcore_cli.md#filter-the-leds) for the boards and LEDs it controls. |
 | `filter led on` | | Stock MeshCore LED behavior: the TX LED, the NeoPixel TX LED, and on SenseCAP Solar the white heartbeat. |
 | `filter led` | | Shows the LED mode: `off` or `on`. |
-| `filter advert <0\|off\|23-254>` | 40 | Minimum hours between forwards of flood adverts from the same public key. Applies to forwarding incoming flood adverts only; the hop cap still applies. `0` or `off` disables the interval, frees about 8 KB of RAM and stops the hourly aging; adverts are then limited only by the hop cap and the other filters. Setting a non-zero value again after `0` takes effect after a reboot. A reboot clears the history. `filter advert` and the bare `filter` status line show the value (`off`, or `40h`, with `(reboot)` while a reboot is pending). |
+| `filter advert <0\|off\|23-254>` | 40 | Minimum hours between forwards of flood adverts from the same public key. Applies to forwarding incoming flood adverts only; the hop cap still applies. `0` or `off` disables the interval, frees about 8 KB of RAM and stops the hourly aging; adverts are then limited only by the hop cap and the other filters. Setting a non-zero value again after `0` takes effect after a reboot. A reboot clears the history. `filter advert` and the bare `filter` status line show the value (`off`, or `40h`, with `(reboot)` while a reboot is pending or `(no memory)` if the boot allocation failed). |
 | `filter flow` | | Shows the flood request limiter setting. |
 | `filter flow on` | On | Limits forwarded flood `REQ` and `ANON_REQ` packets per flow. Direct traffic, replies, Public channel and group traffic are unchanged. |
 | `filter flow off` | | Disables the limiter, including autoflow. |
@@ -73,7 +76,7 @@ These two settings affect battery use. Run the commands over serial or remote ad
 
 | Setting | Default | What it means |
 |---|---|---|
-| `powersaving` | Off | Sleep is disabled, so the repeater stays awake all the time. **SaveMeshcore recommends setting it to `on`.** When on, the repeater sleeps while idle and wakes when a LoRa packet arrives or a timer fires. On ESP32 boards the first sleep comes 2 minutes after boot, and each sleep lasts up to 30 seconds. On nRF52 boards it takes effect immediately and the repeater sleeps whenever it is idle. It does not sleep while it has packets waiting to send. Not available on bridge builds or unsupported boards. |
+| `powersaving` | On for fresh nRF52 and non-bridge ESP32 installs; off for bridge and other builds | The repeater sleeps while idle and wakes when a LoRa packet arrives or a timer fires. A node that already has saved settings keeps its value. On ESP32 boards the first sleep comes 2 minutes after boot, and each sleep lasts up to 30 seconds, during which USB serial, buttons and the display do not respond. To work over USB, connect within 2 minutes of a restart or send `powersaving off`. On nRF52 boards it takes effect immediately and serial keeps working. It does not sleep while it has packets waiting to send. Bridge builds and unsupported boards stay off by default. |
 | `radio.rxgain` | On | Boosted receive gain. It improves receive sensitivity at the cost of slightly more current while receiving, which matters on a repeater because it listens continuously. Turn it off to save a little power at the cost of weaker reception. Radios without this feature reply `Error: unsupported`. |
 
 ```text

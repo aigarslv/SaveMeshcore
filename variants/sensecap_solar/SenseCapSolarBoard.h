@@ -29,7 +29,7 @@ public:
 
 #ifdef SENSECAP_SOLAR_WHITE_LED
   // Runs the white-LED heartbeat; invoked by the example main loops via the
-  // existing board.loop() call (mesh::MainBoard::loop() is a no-op by default).
+  // existing board.loop() call (must chain to NRF52BoardDCDC::loop() to feed the watchdog).
   void loop() override;
   bool startOTAUpdate(const char *id, char reply[]) override;
   void onLedsEnabledChanged(bool enabled) override;
@@ -76,6 +76,7 @@ public:
 #endif
 
 #ifdef NRF52_POWER_MANAGEMENT
+    shutdownPeripherals();   // put the LoRa radio to sleep before SYSTEMOFF
     initiateShutdown(SHUTDOWN_REASON_USER);
 #else
     NRF52Board::powerOff();

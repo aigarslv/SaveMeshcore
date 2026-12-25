@@ -84,8 +84,7 @@ struct NeighbourInfo {
 
 class MyMesh : public mesh::Mesh, public CommonCLICallbacks {
   FILESYSTEM* _fs;
-  uint32_t last_millis;
-  uint64_t uptime_millis;
+  MonotonicMillis uptime;
   unsigned long next_local_advert, next_flood_advert;
   bool _logging;
   NodePrefs _prefs;
@@ -93,6 +92,7 @@ class MyMesh : public mesh::Mesh, public CommonCLICallbacks {
   mesh::MainBoard* _led_board;
   savemesh::AdvertBloom _advert_bloom;   // table allocated in begin() only when the advert interval is on
   void formatAdvertSetting(char* out, size_t size, const char* fmt) const;
+  unsigned long filterMillis();
   savemesh::RequestFlow _request_flow;
   ClientACL  acl;
   ReplyEchoGuard _reply_echo;
@@ -105,7 +105,7 @@ class MyMesh : public mesh::Mesh, public CommonCLICallbacks {
   RegionEntry* load_stack[8];
   RegionEntry* recv_pkt_region;
   TransportKey default_scope;
-  uint32_t last_read_time;
+  unsigned long next_sensor_read;
   RateLimiter discover_limiter, anon_limiter;
   uint32_t pending_discover_tag;
   unsigned long pending_discover_until;
