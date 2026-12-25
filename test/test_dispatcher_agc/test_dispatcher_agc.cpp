@@ -1,0 +1,206 @@
+#include <gtest/gtest.h>
+
+#include "Dispatcher.cpp"
+
+namespace {
+
+constexpr unsigned long RESET_INTERVAL_MS = 500000;
+constexpr unsigned long RETRY_MS = 5000;
+
+class TestClock : public mesh::MillisecondClock {
+public:
+  unsigned long getMillis() override { return now; }
+  unsigned long now = 1;
+};
+
+class TestRadio : public mesh::Radio {
+public:
+  int recvRaw(uint8_t* bytes, int) override {
+    if (!deliver_packet) return 0;
+    deliver_packet = false;
+    bytes[0] = ROUTE_TYPE_DIRECT | (PAYLOAD_TYPE_GRP_TXT << PH_TYPE_SHIFT);
+    bytes[1] = 0;   // no path
+    return 2;
+  }
+  uint32_t getEstAirtimeFor(int) override { return estimated_airtime; }
+  float packetScore(float, int) override { return 1.0f; }
+  bool startSendRaw(const uint8_t*, int) override {
+    send_started = true;
+    return true;
+  }
+  bool isSendComplete() override { return send_complete; }
+  void onSendFinished() override {}
+  bool resetAGC() override {
+    reset_attempts++;
+    return reset_succeeds;
+  }
+  bool isInRecvMode() const override { return !send_started; }
+  float getLastRSSI() const override { return -100.0f; }
+  float getLastSNR() const override { return 5.0f; }
+
+  bool deliver_packet = false;
+  bool reset_succeeds = false;
+  bool send_started = false;
+  bool send_complete = false;
+  uint32_t estimated_airtime = 10;
+  int reset_attempts = 0;
+};
+
+class TestPacketManager : public mesh::PacketManager {
+public:
+  mesh::Packet* allocNew() override {
+    packet = mesh::Packet{};
+    return &packet;
+  }
+  void free(mesh::Packet*) override {
+    if (outbound_total > 0) outbound_total--;
+  }
+  void queueOutbound(mesh::Packet*, uint8_t, uint32_t) override {
+    outbound_ready = true;
+    outbound_total++;
+  }
+  mesh::Packet* getNextOutbound(uint32_t) override {
+    if (!outbound_ready) return nullptr;
+    outbound_ready = false;
+    packet = mesh::Packet{};
+    return &packet;
+  }
+  int getOutboundCount(uint32_t) const override { return outbound_ready ? 1 : 0; }
+  int getOutboundTotal() const override { return outbound_total; }
+  int getFreeCount() const override { return 1; }
+  mesh::Packet* getOutboundByIdx(int) override { return nullptr; }
+  mesh::Packet* removeOutboundByIdx(int) override { return nullptr; }
+  void queueInbound(mesh::Packet*, uint32_t) override {}
+  mesh::Packet* getNextInbound(uint32_t) override { return nullptr; }
+
+  void setQueued(bool queued) {
+    outbound_ready = false;   // queued for the AGC policy, but not due for checkSend()
+    outbound_total = queued ? 1 : 0;
+  }
+
+  void setDueOutbound() {
+    outbound_ready = true;
+    outbound_total = 1;
+  }
+
+private:
+  mesh::Packet packet{};
+  bool outbound_ready = false;
+  int outbound_total = 0;
+};
+
+class TestDispatcher : public mesh::Dispatcher {
+public:
+  TestDispatcher(mesh::Radio& radio, mesh::MillisecondClock& clock,
+                 mesh::PacketManager& manager)
+    : Dispatcher(radio, clock, manager) {}
+
+protected:
+  mesh::DispatcherAction onRecvPacket(mesh::Packet*) override { return ACTION_RELEASE; }
+  int getAGCResetInterval() const override { return RESET_INTERVAL_MS; }
+};
+
+TEST(DispatcherAGC, FailedResetRetriesAfterFiveSecondsAndSuccessClearsRetry) {
+  TestClock clock;
+  TestRadio radio;
+  TestPacketManager manager;
+  TestDispatcher dispatcher(radio, clock, manager);
+  dispatcher.begin();
+
+  dispatcher.loop();   // t=1: first attempt fails
+  ASSERT_EQ(radio.reset_attempts, 1);
+
+  clock.now = 2;
+  radio.deliver_packet = true;
+  dispatcher.loop();   // recent reception must not suppress a pending retry
+
+  clock.now = 1 + RETRY_MS;
+  dispatcher.loop();   // futureMillis() uses a strict "has passed" comparison
+  EXPECT_EQ(radio.reset_attempts, 1);
+
+  radio.reset_succeeds = true;
+  clock.now++;
+  dispatcher.loop();
+  ASSERT_EQ(radio.reset_attempts, 2);
+
+  clock.now += RETRY_MS + 1;
+  dispatcher.loop();   // success restored the normal 500-second cadence
+  EXPECT_EQ(radio.reset_attempts, 2);
+}
+
+TEST(DispatcherAGC, QuietChannelDeferralRetriesSoonAndBypassesSuppression) {
+  TestClock clock;
+  TestRadio radio;
+  TestPacketManager manager;
+  TestDispatcher dispatcher(radio, clock, manager);
+  radio.reset_succeeds = true;
+  dispatcher.begin();
+
+  dispatcher.loop();
+  ASSERT_EQ(radio.reset_attempts, 1);
+
+  clock.now = RESET_INTERVAL_MS - 1;
+  radio.deliver_packet = true;
+  dispatcher.loop();
+
+  clock.now = RESET_INTERVAL_MS + 2;
+  dispatcher.loop();   // recent RX defers the normally scheduled reset
+  ASSERT_EQ(radio.reset_attempts, 1);
+
+  clock.now += RETRY_MS;
+  dispatcher.loop();   // strict deadline: not yet
+  EXPECT_EQ(radio.reset_attempts, 1);
+
+  clock.now++;
+  dispatcher.loop();   // pending retry bypasses quiet-channel suppression
+  EXPECT_EQ(radio.reset_attempts, 2);
+}
+
+TEST(DispatcherAGC, QueuedTransmitDefersResetOnShortRetryCadence) {
+  TestClock clock;
+  TestRadio radio;
+  TestPacketManager manager;
+  TestDispatcher dispatcher(radio, clock, manager);
+  radio.reset_succeeds = true;
+  manager.setQueued(true);
+  dispatcher.begin();
+
+  dispatcher.loop();
+  ASSERT_EQ(radio.reset_attempts, 0);
+
+  clock.now = 1 + RETRY_MS + 1;
+  dispatcher.loop();
+  EXPECT_EQ(radio.reset_attempts, 0);
+
+  manager.setQueued(false);
+  clock.now += RETRY_MS + 1;
+  dispatcher.loop();
+  EXPECT_EQ(radio.reset_attempts, 1);
+}
+
+TEST(DispatcherAGC, ActiveTransmitReturnsBeforeResetAttempt) {
+  TestClock clock;
+  TestRadio radio;
+  TestPacketManager manager;
+  TestDispatcher dispatcher(radio, clock, manager);
+  radio.reset_succeeds = true;
+  radio.estimated_airtime = 10000;   // TX timeout remains later than the AGC retry
+  manager.setDueOutbound();
+  dispatcher.begin();
+
+  clock.now = 2;
+  dispatcher.loop();   // queued TX defers AGC, then starts transmitting
+  ASSERT_TRUE(radio.send_started);
+  ASSERT_EQ(radio.reset_attempts, 0);
+
+  clock.now = 2 + RETRY_MS + 1;
+  dispatcher.loop();   // active TX returns before the due retry
+  EXPECT_EQ(radio.reset_attempts, 0);
+}
+
+}  // namespace
+
+int main(int argc, char** argv) {
+  ::testing::InitGoogleTest(&argc, argv);
+  return RUN_ALL_TESTS();
+}

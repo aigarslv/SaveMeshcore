@@ -46,13 +46,14 @@ public:
 
   bool supportsRxBoostedGain() const override { return true; }
   bool setRxBoostedGainMode(bool en) override {
-    return ((CustomSX1268 *)_radio)->setRxBoostedGainMode(en) == RADIOLIB_ERR_NONE;
+    bool success = ((CustomSX1268 *)_radio)->setRxBoostedGainMode(en) == RADIOLIB_ERR_NONE;
+    return rememberRxBoostedGainMode(en, success);
   }
   bool getRxBoostedGainMode() const override {
     return ((CustomSX1268 *)_radio)->getRxBoostedGainMode();
   }
 
-  void doResetAGC() override {
-    (void)sx126xSafeResetAGC((SX126x *)_radio, getRxBoostedGainMode(), true);
+  bool doResetAGC() override {
+    return sx126xSafeResetAGC((SX126x *)_radio, requestedRxBoostedGainMode(), true);
   }
 };

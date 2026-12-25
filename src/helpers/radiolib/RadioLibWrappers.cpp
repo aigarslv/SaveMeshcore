@@ -67,15 +67,16 @@ void RadioLibWrapper::triggerNoiseFloorCalibrate(int threshold) {
   }
 }
 
-void RadioLibWrapper::doResetAGC() {
-  _radio->sleep();  // warm sleep to reset analog frontend
+bool RadioLibWrapper::doResetAGC() {
+  return _radio->sleep() == RADIOLIB_ERR_NONE;  // warm sleep to reset analog frontend
 }
 
-void RadioLibWrapper::resetAGC() {
-  if (!tryBeginMaintenance()) return;
+bool RadioLibWrapper::resetAGC() {
+  if (!tryBeginMaintenance()) return false;
 
-  doResetAGC();
+  bool success = doResetAGC();
   endMaintenancePreservingRx();   // synchronously restart Rx unless a packet completed
+  if (!success) return false;
 
   // Reset noise floor sampling so it reconverges from scratch.
   // Without this, a stuck _noise_floor of -120 makes the sampling threshold
@@ -84,6 +85,7 @@ void RadioLibWrapper::resetAGC() {
   _noise_floor = 0;
   _num_floor_samples = 0;
   _floor_sample_sum = 0;
+  return true;
 }
 
 void RadioLibWrapper::loop() {

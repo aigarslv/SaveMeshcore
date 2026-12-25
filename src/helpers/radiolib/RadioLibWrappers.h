@@ -2,6 +2,7 @@
 
 #include <Mesh.h>
 #include <RadioLib.h>
+#include "RxGainCache.h"
 
 #ifdef USE_CC310_HW_CRYPTO
 #include <Adafruit_nRFCrypto.h>
@@ -21,13 +22,21 @@ protected:
   uint16_t _num_floor_samples;
   int32_t _floor_sample_sum;
   uint8_t _preamble_sf;
+  RxGainCache _rx_gain_cache;
 
   void idle();
   void startRecv(bool preserve_interrupt = false);
   float packetScoreInt(float snr, int sf, int packet_len);
   virtual bool isReceivingPacket() =0;
   virtual bool lastRxHadCRC() { return true; }
-  virtual void doResetAGC();
+  virtual bool doResetAGC();
+  bool rememberRxBoostedGainMode(bool requested, bool succeeded) {
+    _rx_gain_cache.record(requested, succeeded);
+    return succeeded;
+  }
+  bool requestedRxBoostedGainMode() const {
+    return _rx_gain_cache.requestedOr(getRxBoostedGainMode());
+  }
 
 public:
   RadioLibWrapper(PhysicalLayer& radio, mesh::MainBoard& board)
@@ -67,7 +76,7 @@ public:
   int getNoiseFloor() const override { return _noise_floor; }
   void triggerNoiseFloorCalibrate(int threshold) override;
   void setCADEnabled(bool enable) override { _cad_enabled = enable; }
-  void resetAGC() override;
+  bool resetAGC() override;
 
   void loop() override;
 
