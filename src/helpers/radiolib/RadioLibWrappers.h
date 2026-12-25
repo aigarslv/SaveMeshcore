@@ -23,7 +23,7 @@ protected:
   uint8_t _preamble_sf;
 
   void idle();
-  void startRecv();
+  void startRecv(bool preserve_interrupt = false);
   float packetScoreInt(float snr, int sf, int packet_len);
   virtual bool isReceivingPacket() =0;
   virtual bool lastRxHadCRC() { return true; }
