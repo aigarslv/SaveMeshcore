@@ -52,11 +52,9 @@ public:
    * @param prefs Node preferences for configuration settings
    * @param serial The hardware serial port to use
    * @param mgr PacketManager for allocating and queuing packets
-   * @param ms MillisecondClock shared with the mesh dispatcher
    * @param rtc RTCClock for timestamping debug messages
    */
-  RS232Bridge(NodePrefs *prefs, Stream &serial, mesh::PacketManager *mgr,
-              mesh::MillisecondClock &ms, mesh::RTCClock *rtc);
+  RS232Bridge(NodePrefs *prefs, Stream &serial, mesh::PacketManager *mgr, mesh::RTCClock *rtc);
 
   /**
    * Initializes the RS232 bridge

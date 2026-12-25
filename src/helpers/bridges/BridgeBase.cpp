@@ -31,11 +31,6 @@ bool BridgeBase::validateChecksum(const uint8_t *data, size_t len, uint16_t rece
   return received_checksum == calculated_checksum;
 }
 
-void BridgeBase::queueReceivedPacket(mesh::Packet *packet, uint16_t bridge_delay) {
-  // On nRF52 this clock remains monotonic when raw millis() wraps.
-  _mgr->queueInbound(packet, _ms->getMillis() + bridge_delay);
-}
-
 void BridgeBase::handleReceivedPacket(mesh::Packet *packet) {
   // Guard against uninitialized state
   if (_initialized == false) {
@@ -46,7 +41,8 @@ void BridgeBase::handleReceivedPacket(mesh::Packet *packet) {
 
   if (!_seen_packets.wasSeen(packet)) {
     _seen_packets.markSeen(packet);
-    queueReceivedPacket(packet, _prefs->bridge_delay);
+    // bridge_delay provides a buffer to prevent immediate processing conflicts in the mesh network.
+    _mgr->queueInbound(packet, millis() + _prefs->bridge_delay);
   } else {
     _mgr->free(packet);
   }

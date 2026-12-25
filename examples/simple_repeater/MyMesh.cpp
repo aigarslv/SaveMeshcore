@@ -309,7 +309,7 @@ int MyMesh::handleRequest(ClientInfo *sender, uint32_t sender_timestamp, uint8_t
     stats.n_packets_recv = radio_driver.getPacketsRecv();
     stats.n_packets_sent = radio_driver.getPacketsSent();
     stats.total_air_time_secs = getTotalAirTime() / 1000;
-    stats.total_up_time_secs = uptime.getMillis() / 1000;
+    stats.total_up_time_secs = uptime_millis / 1000;
     stats.n_sent_flood = getNumSentFlood();
     stats.n_sent_direct = getNumSentDirect();
     stats.n_recv_flood = getNumRecvFlood();
@@ -616,11 +616,11 @@ bool MyMesh::allowPacketForward(const mesh::Packet *packet) {
     if (packet->payload_len < PUB_KEY_SIZE + 4 + SIGNATURE_SIZE) return false;
     if (_filter_prefs.advert_hours == 0 || !_advert_bloom.active()) return true;   // interval off or no table
     return _advert_bloom.admit(packet->payload, self_id.pub_key,
-                               _filter_prefs.advert_hours, filterMillis());
+                               _filter_prefs.advert_hours, millis());
   }
   static_assert(PAYLOAD_TYPE_REQ == 0 && PAYLOAD_TYPE_ANON_REQ == 7,
                 "Review request flow identifiers");
-  return _request_flow.allow(packet, _filter_prefs.flow, filterMillis());
+  return _request_flow.allow(packet, _filter_prefs.flow, millis());
 }
 
 const char *MyMesh::getLogDateTime() {
@@ -1045,12 +1045,14 @@ MyMesh::MyMesh(mesh::MainBoard &board, mesh::Radio &radio, mesh::MillisecondCloc
       discover_limiter(4, 120),  // max 4 every 2 minutes
       anon_limiter(4, 180)   // max 4 every 3 minutes
 #if defined(WITH_RS232_BRIDGE)
-      , bridge(&_prefs, WITH_RS232_BRIDGE, _mgr, ms, &rtc)
+      , bridge(&_prefs, WITH_RS232_BRIDGE, _mgr, &rtc)
 #endif
 #if defined(WITH_ESPNOW_BRIDGE)
-      , bridge(&_prefs, _mgr, ms, &rtc)
+      , bridge(&_prefs, _mgr, &rtc)
 #endif
 {
+  last_millis = 0;
+  uptime_millis = 0;
   next_local_advert = next_flood_advert = 0;
   dirty_contacts_expiry = 0;
   next_sensor_read = 0;
@@ -1152,7 +1154,7 @@ void MyMesh::begin(FILESYSTEM *fs) {
   repairRepeaterPrefs();
   _filter_prefs.begin(_fs);
   applyLedMode();
-  if (_filter_prefs.advert_hours != 0 && !_advert_bloom.allocate(filterMillis())) {
+  if (_filter_prefs.advert_hours != 0 && !_advert_bloom.allocate(millis())) {
     MESH_DEBUG_PRINTLN("filter advert: no memory for the advert table, interval disabled");
   }
   _filter_prefs.applyFloodMaxAdvert(_fs, _prefs.flood_max_advert,
@@ -1676,14 +1678,6 @@ void MyMesh::handleCommand(uint32_t sender_timestamp, char *command, char *reply
   }
 }
 
-unsigned long MyMesh::filterMillis() {
-#if defined(NRF52_PLATFORM)
-  return _ms->getMillis();
-#else
-  return millis();
-#endif
-}
-
 // Writes "off", "<N>h" (fmt "%uh") or "<N>" (fmt "%u"). An inactive
 // non-zero setting shows whether a reboot is pending or boot allocation failed.
 void MyMesh::formatAdvertSetting(char* out, size_t size, const char* fmt) const {
@@ -1699,9 +1693,9 @@ void MyMesh::formatAdvertSetting(char* out, size_t size, const char* fmt) const 
 }
 
 void MyMesh::loop() {
-  if (_advert_bloom.active()) _advert_bloom.tick(filterMillis());
+  if (_advert_bloom.active()) _advert_bloom.tick(millis());
   if (millisHasNowPassed(_next_flow_expire)) {   // hourly housekeeping, no airtime
-    _request_flow.expire(filterMillis());
+    _request_flow.expire(millis());
     _next_flow_expire = futureMillis(60UL * 60 * 1000);
   }
 #ifdef WITH_BRIDGE
@@ -1814,7 +1808,9 @@ void MyMesh::loop() {
   }
 
   // update uptime
-  uptime.update();
+  uint32_t now = millis();
+  uptime_millis += now - last_millis;
+  last_millis = now;
 }
 
 // To check if there is pending work
