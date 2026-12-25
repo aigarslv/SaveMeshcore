@@ -43,7 +43,6 @@ jobs:
           - muzi_base_uno_repeater      # nRF52, active-low boot LED
           - Xiao_nrf52_repeater         # nRF52, active-low TX LED (shared nRF52 pin restore)
           - GAT562_30S_Mesh_Kit_repeater # nRF52, onboard GPS power control
-          - Tenstar_C3_sx1268_repeater   # ESP32-C3, SX1268
 
     steps:
       - name: Clone Repo
