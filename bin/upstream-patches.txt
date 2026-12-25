@@ -26,6 +26,6 @@ acl-telemetry-bloom|39|1560a24de12fb0488d0e026cad590b1e0b918833 ef80972a036f60a2
 esp32-sleep|36|05334182498f91342503a52297834ce9fb2ff44b|-|-|-|examples/simple_repeater/main.cpp::static bool sleep_allowed = false|auto|Keep ESP32 powersaving working after 24.9 days
 sensecap-boot-lock|40|307cd4833cbc097813294ab92ee8d62c9177f1cd 488b861ac5980edd5ec1facc1ab55e4366fcccba|c7b6e69a8a4d19bbf24836a226004f04758b174e 392d3eb095c4704ea4a4ef86dc1fc5fe685c9217|-|#4004 #4071|variants/sensecap_solar/platformio.ini::NRF52_POWER_MANAGEMENT|auto|Enable the SenseCAP Solar low-voltage boot lock
 cryptocell-sleep|41|43036b697d4ab05838537d064888d2cb19da379f|-|-|-|src/helpers/NRF52Board.cpp::ClearPendingIRQ\(CRYPTOCELL|auto|Clear the nRF52 CryptoCell interrupt before sleep
-safe-node-prefs|49|46346c76597dedc7cb8c50ffb862c381ad40e68e|-|-|#3763|src/helpers/AtomicFile.h::namespace AtomicFile|auto|Keep the stored node settings when a save is interrupted or fails
+safe-node-prefs|49|cc83a5f1d4cb7d0e0024d3fb6eb0a456ea478727 46346c76597dedc7cb8c50ffb862c381ad40e68e|-|-|#3763|src/helpers/AtomicFile.h::namespace AtomicFile|auto|Keep the stored node settings when a save is interrupted or fails
 timed-work-sleep|49|418e11cc637b94ef4bce75d27884ea2af51982cb|-|-|-|src/Dispatcher.h::getInboundTotal|auto|Do not sleep past a tempradio change or a delayed received packet
 rxgain-save|49|a19bdf166dd7ecdad626e4f19147fc4127238103|-|-|-|-|auto|Save radio.rxgain only when the radio accepts it
