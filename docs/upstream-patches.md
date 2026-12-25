@@ -67,7 +67,7 @@ The check uses safe commit mappings, review-only commit mappings, issue and pull
 | `rxgain-save` | #49 | auto | Save `radio.rxgain` only when the radio accepts it. | only here |
 | `tempradio-limit` | #50 | auto | Reject `tempradio` times above 35791 minutes, which the timer cannot hold. | only here |
 | `cli-line-length` | #50 | auto | Reject `tempradio`, `sensor set`, `set radio` and `set extra.sf` lines that are too long to parse. | only here |
-| `telemetry-delta-check` | #50 | auto | Check a telemetry subscription's delta list before storing it. | only here |
+| `telemetry-delta-check` | #50 | auto | Check a telemetry subscription's delta list before storing any part of the subscription. | only here |
 | `request-length` | #50 | auto | Check request length. | only here |
 
 The `agc-reset-result` search hint matches the final `AGCResetResult::SUCCEEDED` branch in `src/Dispatcher.cpp`; it does not use the obsolete over-escaped `if (_radio->resetAGC())` expression.
