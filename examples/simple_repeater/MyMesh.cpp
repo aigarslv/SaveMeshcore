@@ -1113,13 +1113,24 @@ MyMesh::MyMesh(mesh::MainBoard &board, mesh::Radio &radio, mesh::MillisecondCloc
 
   _prefs.adc_multiplier = 0.0f; // 0.0f means use default board multiplier
 
-#if defined(USE_SX1262) || defined(USE_SX1268)
 #ifdef SX126X_RX_BOOSTED_GAIN
-  _prefs.rx_boosted_gain = SX126X_RX_BOOSTED_GAIN;
+  constexpr int sx126x_rx_gain_default = SX126X_RX_BOOSTED_GAIN;
 #else
-  _prefs.rx_boosted_gain = 1; // enabled by default;
+  constexpr int sx126x_rx_gain_default = savemesh::RX_BOOSTED_GAIN_UNSET;
 #endif
+#ifdef RX_BOOSTED_GAIN
+  constexpr int rx_gain_default = RX_BOOSTED_GAIN;
+#else
+  constexpr int rx_gain_default = savemesh::RX_BOOSTED_GAIN_UNSET;
 #endif
+#if defined(USE_SX1262) || defined(USE_SX1268)
+  constexpr bool sx1262_or_sx1268 = true;
+#else
+  constexpr bool sx1262_or_sx1268 = false;
+#endif
+  // A saved setting loaded in begin() overwrites this build default.
+  _prefs.rx_boosted_gain = savemesh::rxBoostedGainDefault(
+      sx126x_rx_gain_default, rx_gain_default, sx1262_or_sx1268);
   _prefs.radio_fem_rxgain = 1;
   _prefs.radio_fem_txgain = 0;
 
