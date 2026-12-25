@@ -184,6 +184,7 @@ struct TestPrefs {
   uint8_t flood_advert_interval;
   uint8_t agc_reset_interval = 0;
   uint8_t powersaving_enabled = 0;
+  uint8_t cr = 0;
 };
 
 TEST(RepeaterPrefsPolicy, LeavesAllowedValuesUnchanged) {
@@ -225,10 +226,10 @@ TEST(RepeaterPrefsPolicy, RepairsEveryStoredByteValue) {
   }
 }
 
-TEST(RepeaterPrefsPolicy, FreshDefaultsUseCr5AndUniversal500SecondAgcReset) {
+TEST(RepeaterPrefsPolicy, FreshDefaultsUseCr8AndUniversal500SecondAgcReset) {
   TestPrefs p{};
   savemesh::applyDefaults(p);   // deliberately independent of the configured radio family
-  EXPECT_EQ(savemesh::DEFAULT_LORA_CR, 5);
+  EXPECT_EQ(savemesh::DEFAULT_LORA_CR, 8);
   EXPECT_EQ(p.path_hash_mode, 1);
   EXPECT_EQ(p.multi_acks, 1);
   EXPECT_EQ(p.loop_detect, 1);
@@ -236,6 +237,15 @@ TEST(RepeaterPrefsPolicy, FreshDefaultsUseCr5AndUniversal500SecondAgcReset) {
   EXPECT_EQ(p.flood_advert_interval, 49);
   EXPECT_EQ(p.agc_reset_interval * 4, 500);
   EXPECT_FALSE(savemesh::repair(p));
+}
+
+TEST(RepeaterPrefsPolicy, RepairDoesNotReplaceSavedCodingRate) {
+  for (uint8_t saved_cr : {5, 6, 7, 8}) {
+    TestPrefs p{1, 1, 1, 0, 49};
+    p.cr = saved_cr;
+    EXPECT_FALSE(savemesh::repair(p));
+    EXPECT_EQ(p.cr, saved_cr);
+  }
 }
 
 TEST(RepeaterPrefsPolicy, PowersavingDefaultsOnOnlyForNrf52) {

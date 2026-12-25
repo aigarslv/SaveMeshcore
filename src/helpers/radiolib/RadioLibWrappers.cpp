@@ -72,10 +72,10 @@ bool RadioLibWrapper::doResetAGC() {
 }
 
 bool RadioLibWrapper::resetAGC() {
-  if (!canReconfigure()) return false;
+  if (!tryBeginMaintenance()) return false;
 
   bool success = doResetAGC();
-  state = radio_state::IDLE;   // trigger a startReceive(), including after a failed safe reset
+  endMaintenance();   // trigger startReceive(), preserving RX_DONE even on reset failure
   if (!success) return false;
 
   // Reset noise floor sampling so it reconverges from scratch.
