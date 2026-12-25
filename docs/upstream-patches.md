@@ -57,7 +57,7 @@ The check uses safe commit mappings, review-only commit mappings, issue and pull
 | `airtime-refill` | #39 | auto | Final whitespace-clean fractional airtime-budget refill (`1091af7b`). | upstream commit is review-only |
 | `agc-bit-sx1262` | #37 | auto | Final SX1262 0x8B5 implementation (`4fd1e7c8`). | earlier SX1262 version on `dev`; review-only mapping |
 | `agc-bit-sx1268-llcc68` | #37 | auto | 0x8B5 support for SX1268 and LLCC68 (`8096cb75`). | only here; related to issue/PR 3824 |
-| `nrf52-watchdog` | #37 | auto | nRF52 90 s watchdog and larger serial buffer. | safely mapped upstream |
+| `nrf52-watchdog` | #37 | auto | nRF52 90 s watchdog and larger serial buffer. | safely mapped upstream, but with 30 s: [set 90 s again](#keep-the-watchdog-at-90-seconds) |
 | `acl-telemetry-bloom` | #39 | auto | Final ACL-write, subscription-gated telemetry, expiry, and Bloom-allocation behavior (`ef80972a`). | issue 4165 covers the RTC portion; the rest are SaveMeshcore choices |
 | `esp32-sleep` | #36 | auto | ESP32 powersaving after 24.9 days. | only here |
 | `sensecap-boot-lock` | #40 | auto | SenseCAP Solar power management, low-voltage boot lock, and radio shutdown. | safely mapped upstream from PR 4004 |
@@ -66,6 +66,14 @@ The check uses safe commit mappings, review-only commit mappings, issue and pull
 The `agc-reset-result` search hint matches the final `AGCResetResult::SUCCEEDED` branch in `src/Dispatcher.cpp`; it does not use the obsolete over-escaped `if (_radio->resetAGC())` expression.
 
 `bin/upstream-patches.txt` is the source of commit IDs and detection hints. Add only final logical commits to its SaveMeshcore commit column. Put an upstream commit in the safe mapping only after the row's complete independent removal and staged-diff check pass. Put an earlier implementation in the review-only mapping.
+
+## Keep the watchdog at 90 seconds
+
+SaveMeshcore uses a 90 second watchdog on nRF52 boards, to match Meshtastic. MeshCore uses 30 seconds. The sync removes the whole `nrf52-watchdog` row once a release contains MeshCore's watchdog, so the value goes back to 30. After that sync, set it again in the `[nrf52_base]` section of `platformio.ini`:
+
+```ini
+  -D WATCHDOG_TIMER_SECONDS=90
+```
 
 ## Known conflict
 
