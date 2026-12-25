@@ -58,7 +58,7 @@ The fresh radio preset is equivalent to `set radio 869.618,62.5,8,8`. Loading sa
 
 ## AGC reset
 
-`agc.reset.interval` is `500` seconds by default on every radio family (stock MeshCore: `0`, off). Change it with `set agc.reset.interval <value>`; `0` turns it off. SaveMeshcore first waits for a quiet channel and no queued transmit. A reset deferred by traffic, active radio work, or a radio error retries after about 5 seconds. While that retry is pending, recent reception no longer suppresses it, but active RX/TX and queued transmits still defer it. A successful reset returns to the configured interval.
+`agc.reset.interval` is `500` seconds by default on every radio family (stock MeshCore: `0`, off). Change it with `set agc.reset.interval <value>`; `0` turns it off. SaveMeshcore resets only on a quiet channel with no queued transmit. A reset deferred by traffic, active radio work or a queued transmit waits for the next full interval. A reset that was tried and failed is retried after about 5 seconds, up to three times. During those retries, recent reception no longer defers the reset, but active RX/TX and queued transmits still do. A successful reset returns to the configured interval.
 
 ## Packet filters
 
