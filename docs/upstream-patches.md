@@ -69,6 +69,8 @@ The check uses safe commit mappings, review-only commit mappings, issue and pull
 | `cli-line-length` | #50 | auto | Reject `tempradio`, `sensor set`, `set radio` and `set extra.sf` lines that are too long to parse. | only here |
 | `telemetry-delta-check` | #50 | auto | Check a telemetry subscription's delta list before storing any part of the subscription. | only here |
 | `request-length` | #50 | auto | Check request length. | only here |
+| `ack-length` | #51 | auto | Check ACK length. | only here |
+| `safe-identity-save` | #51 | auto | Verified, power-safe saving of the node identity, and a CLI error when `set prv.key` cannot save. | PR 3763 is open and covers more files; review another implementation |
 
 The `agc-reset-result` search hint matches the final `AGCResetResult::SUCCEEDED` branch in `src/Dispatcher.cpp`; it does not use the obsolete over-escaped `if (_radio->resetAGC())` expression.
 

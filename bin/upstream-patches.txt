@@ -33,3 +33,5 @@ tempradio-limit|50|0c4888659d25107fe19acd81ee1766e26feea984|-|-|-|-|auto|Reject 
 cli-line-length|50|52497784837e27328790e209887fae12157b918e|-|-|-|-|auto|Reject CLI lines that are too long to parse
 telemetry-delta-check|50|57fd0a708c242a08eb229524c7ad29ca1ce3ac02 c49c64d549d6280b1de06848e8efc276cd4479f1|-|-|-|-|auto|Check a telemetry subscription's delta list
 request-length|50|f300cd47fb5ba82ab70a7ccb1e54f3c9c49b00d8|-|-|-|-|auto|Check request length
+ack-length|51|f0012d4ac4ffe225615f12a562cdea0081ac33f7|-|-|-|-|auto|Check ACK length
+safe-identity-save|51|0ea3a5f479a5916079b4bab67989049129fa3639|-|-|#3763|src/helpers/AtomicFile.h::namespace AtomicFile|auto|Keep the node identity when a save is interrupted or fails
