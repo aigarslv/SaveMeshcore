@@ -47,11 +47,16 @@ public:
   bool shouldApplyAgcLockupPatch() const override { return true; }
   bool supportsRxBoostedGain() const override { return true; }
   bool setRxBoostedGainMode(bool en) override {
-    return ((CustomSX1268 *)_radio)->setRxBoostedGainMode(en) == RADIOLIB_ERR_NONE;
+    bool success = ((CustomSX1268 *)_radio)->setRxBoostedGainMode(en) == RADIOLIB_ERR_NONE;
+    return rememberRxBoostedGainMode(en, success);
   }
   bool getRxBoostedGainMode() const override {
     return ((CustomSX1268 *)_radio)->getRxBoostedGainMode();
   }
 
-  void doResetAGC() override { sx126xResetAGC((SX126x *)_radio, getRxBoostedGainMode(), shouldApplyAgcLockupPatch()); }
+  bool doResetAGC() override {
+    sx126xResetAGC((SX126x *)_radio, requestedRxBoostedGainMode(),
+                    shouldApplyAgcLockupPatch());
+    return true;
+  }
 };

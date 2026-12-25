@@ -111,7 +111,7 @@ public:
     ((CustomLR2021 *)_radio)->standby(); // LR2021 must be in standby to accept setRxBoostedGainMode
     int16_t status = ((CustomLR2021 *)_radio)->setRxBoostedGainMode(en ? LR2021_RX_BOOST_LEVEL: 0);
     RadioLibWrapper::idle(); // trigger startReceive()
-    return status == RADIOLIB_ERR_NONE;
+    return rememberRxBoostedGainMode(en, status == RADIOLIB_ERR_NONE);
   }
 
   bool getRxBoostedGainMode() const override {
