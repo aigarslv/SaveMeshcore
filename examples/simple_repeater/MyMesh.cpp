@@ -1115,24 +1115,13 @@ MyMesh::MyMesh(mesh::MainBoard &board, mesh::Radio &radio, mesh::MillisecondCloc
 
   _prefs.adc_multiplier = 0.0f; // 0.0f means use default board multiplier
 
-#ifdef SX126X_RX_BOOSTED_GAIN
-  constexpr int sx126x_rx_gain_default = SX126X_RX_BOOSTED_GAIN;
-#else
-  constexpr int sx126x_rx_gain_default = savemesh::RX_BOOSTED_GAIN_UNSET;
-#endif
-#ifdef RX_BOOSTED_GAIN
-  constexpr int rx_gain_default = RX_BOOSTED_GAIN;
-#else
-  constexpr int rx_gain_default = savemesh::RX_BOOSTED_GAIN_UNSET;
-#endif
 #if defined(USE_SX1262) || defined(USE_SX1268)
-  constexpr bool sx1262_or_sx1268 = true;
+#ifdef SX126X_RX_BOOSTED_GAIN
+  _prefs.rx_boosted_gain = SX126X_RX_BOOSTED_GAIN;
 #else
-  constexpr bool sx1262_or_sx1268 = false;
+  _prefs.rx_boosted_gain = 1; // enabled by default;
 #endif
-  // A saved setting loaded in begin() overwrites this build default.
-  _prefs.rx_boosted_gain = savemesh::rxBoostedGainDefault(
-      sx126x_rx_gain_default, rx_gain_default, sx1262_or_sx1268);
+#endif
   _prefs.radio_fem_rxgain = 1;
   _prefs.radio_fem_txgain = 0;
 
@@ -1157,13 +1146,6 @@ void MyMesh::begin(FILESYSTEM *fs) {
   }
   _filter_prefs.applyFloodMaxAdvert(_fs, _prefs.flood_max_advert,
                                     [this]() { return _cli.savePrefs(_fs); });
-#if defined(CUSTOM_STM32WLX_WRAPPER_BUILD)
-  // Do not advance past a failed node-prefs save in the preceding version 3 step.
-  if (!_filter_prefs.floodMaxAdvertPending()) {
-    _filter_prefs.applySTM32WLRxGain(_fs, _prefs.rx_boosted_gain,
-                                     [this]() { return _cli.savePrefs(_fs); });
-  }
-#endif
   acl.load(_fs, self_id);
   // TODO: key_store.begin();
   region_map.load(_fs);

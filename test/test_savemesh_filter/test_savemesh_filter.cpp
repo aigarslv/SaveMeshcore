@@ -226,7 +226,6 @@ struct TestPrefs {
   uint8_t agc_reset_interval = 0;
   uint8_t powersaving_enabled = 0;
   uint8_t cr = 0;
-  uint8_t rx_boosted_gain = 0;
 };
 
 TEST(RepeaterPrefsPolicy, LeavesAllowedValuesUnchanged) {
@@ -297,27 +296,14 @@ TEST(RepeaterPrefsPolicy, PowersavingDefaultsOnForSupportedNonBridgeBuilds) {
   EXPECT_FALSE(savemesh::powersavingDefault(false, true));
 }
 
-TEST(RepeaterPrefsPolicy, RxBoostedGainDefaultsHonorBuildFlagsAndSx126xFallback) {
-  constexpr int unset = savemesh::RX_BOOSTED_GAIN_UNSET;
-
-  EXPECT_TRUE(savemesh::rxBoostedGainDefault(1, 0, false));
-  EXPECT_FALSE(savemesh::rxBoostedGainDefault(0, 1, true));
-  EXPECT_TRUE(savemesh::rxBoostedGainDefault(unset, 1, false));
-  EXPECT_FALSE(savemesh::rxBoostedGainDefault(unset, 0, true));
-  EXPECT_TRUE(savemesh::rxBoostedGainDefault(unset, unset, true));
-  EXPECT_FALSE(savemesh::rxBoostedGainDefault(unset, unset, false));
-}
-
-TEST(RepeaterPrefsPolicy, RepairPreservesSavedAgcPowersavingAndRxGainValues) {
+TEST(RepeaterPrefsPolicy, RepairPreservesSavedAgcAndPowersavingValues) {
   for (uint16_t value = 0; value <= UINT8_MAX; value++) {
-    TestPrefs p{1, 1, 1, 0, 49, (uint8_t)value, (uint8_t)(value & 1), 7,
-                (uint8_t)value};
+    TestPrefs p{1, 1, 1, 0, 49, (uint8_t)value, (uint8_t)(value & 1), 7};
     uint8_t saved_powersaving = p.powersaving_enabled;
     EXPECT_FALSE(savemesh::repair(p));
     EXPECT_EQ(p.agc_reset_interval, value);
     EXPECT_EQ(p.powersaving_enabled, saved_powersaving);
     EXPECT_EQ(p.cr, 7);
-    EXPECT_EQ(p.rx_boosted_gain, value);
   }
 }
 

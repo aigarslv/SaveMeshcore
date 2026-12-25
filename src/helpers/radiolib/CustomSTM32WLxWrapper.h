@@ -1,8 +1,5 @@
 #pragma once
 
-// MyMesh uses this wrapper-specific marker for the one-time legacy rxgain migration.
-#define CUSTOM_STM32WLX_WRAPPER_BUILD 1
-
 #include "CustomSTM32WLx.h"
 #include "RadioLibWrappers.h"
 #include "SX126xResetPolicy.h"
@@ -46,18 +43,8 @@ public:
   }
   uint8_t getSpreadingFactor() const override { return ((CustomSTM32WLx *)_radio)->spreadingFactor; }
 
-  bool shouldApplyAgcLockupPatch() const override { return false; }
-  bool supportsRxBoostedGain() const override { return true; }
-  bool setRxBoostedGainMode(bool en) override {
-    bool success = ((CustomSTM32WLx *)_radio)->setRxBoostedGainMode(en) == RADIOLIB_ERR_NONE;
-    return rememberRxBoostedGainMode(en, success);
-  }
-  bool getRxBoostedGainMode() const override {
-    return ((CustomSTM32WLx *)_radio)->getRxBoostedGainMode();
-  }
-
   bool doResetAGC() override {
-    return resetSX126xAGC((SX126x *)_radio, requestedRxBoostedGainMode(),
+    return resetSX126xAGC((SX126x *)_radio, getRxBoostedGainMode(),
                           shouldApplyAgcLockupPatch());
   }
 };

@@ -26,11 +26,8 @@
 // Version 3: flood.max.advert is capped at FLOOD_MAX_ADVERT_DEFAULT once
 // (lower-only). It needs the node prefs, so begin() only migrates up to
 // version 2 and MyMesh finishes the step to version 3.
-// Version 4: CustomSTM32WLxWrapper builds enable the now-functional saved
-// radio.rxgain setting once, preserving the hardware-boosted legacy behavior.
-#define FILTER_PREFS_VERSION  4
+#define FILTER_PREFS_VERSION  3
 #define FILTER_PREFS_V_FLOOD_MAX_ADVERT  3
-#define FILTER_PREFS_V_STM32WL_RX_GAIN  4
 #define FLOOD_MAX_ADVERT_DEFAULT  3
 
 class FilterPrefs : public ConfigSerializer {
@@ -58,7 +55,6 @@ public:
 
   // An unreadable record is not a request to repeat migration on every boot.
   bool floodMaxAdvertPending() const { return !readFailed && stepPending(version, FILTER_PREFS_V_FLOOD_MAX_ADVERT); }
-  bool stm32wlRxGainPending() const { return !readFailed && stepPending(version, FILTER_PREFS_V_STM32WL_RX_GAIN); }
 
   // A one-time step introduced at step_version still has to run.
   static bool stepPending(uint8_t saved_version, uint8_t step_version) { return saved_version < step_version; }
@@ -82,22 +78,6 @@ public:
   bool finishFloodMaxAdvert(FILESYSTEM* fs) {
     if (readFailed) return false;   // do not overwrite an unreadable file; the step stays pending
     if (version < FILTER_PREFS_V_FLOOD_MAX_ADVERT) version = FILTER_PREFS_V_FLOOD_MAX_ADVERT;   // never lowers a newer version
-    return save(fs);
-  }
-
-  // STM32WL wrappers previously ignored saved rxgain=0 while hardware boost
-  // remained enabled. Enable it once before the functional setter can apply it.
-  template<class SaveNodePrefs>
-  void applySTM32WLRxGain(FILESYSTEM* fs, uint8_t& gain, SaveNodePrefs saveNodePrefs) {
-    if (!stm32wlRxGainPending()) return;
-    const uint8_t previous = gain;
-    gain = 1;
-    if (gain == previous || saveNodePrefs()) finishSTM32WLRxGain(fs);
-  }
-
-  bool finishSTM32WLRxGain(FILESYSTEM* fs) {
-    if (readFailed) return false;
-    if (version < FILTER_PREFS_V_STM32WL_RX_GAIN) version = FILTER_PREFS_V_STM32WL_RX_GAIN;
     return save(fs);
   }
 

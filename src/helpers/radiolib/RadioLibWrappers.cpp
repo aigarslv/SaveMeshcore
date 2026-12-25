@@ -78,13 +78,13 @@ bool RadioLibWrapper::doResetAGC() {
   return _radio->sleep() == RADIOLIB_ERR_NONE;  // warm sleep to reset analog frontend
 }
 
-mesh::AGCResetResult RadioLibWrapper::resetAGC() {
-  if (!tryBeginMaintenance()) return mesh::AGCResetResult::DEFERRED;
+bool RadioLibWrapper::resetAGC() {
+  if (!tryBeginMaintenance()) return false;
 
   bool success = doResetAGC();
   // A reset invalidates a completed receive buffer even when the reset reports failure.
   endMaintenanceDiscardingRx();
-  if (!success) return mesh::AGCResetResult::FAILED;
+  if (!success) return false;
 
   // Reset noise floor sampling so it reconverges from scratch.
   // Without this, a stuck _noise_floor of -120 makes the sampling threshold
@@ -93,7 +93,7 @@ mesh::AGCResetResult RadioLibWrapper::resetAGC() {
   _noise_floor = 0;
   _num_floor_samples = 0;
   _floor_sample_sum = 0;
-  return mesh::AGCResetResult::SUCCEEDED;
+  return true;
 }
 
 // Recover an edge-triggered RX_DONE that the MCU missed, or an SX126x that left Rx.
