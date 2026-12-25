@@ -18,9 +18,9 @@
 // SetSleep, then wake the chip and check BUSY; try again with a new NSS edge if it did not come up.
 inline bool sx126xSafeWakeUp(SX126x* radio) {
   for (int attempt = 0; attempt < 3; attempt++) {
-    int16_t state = radio->mod->SPIwriteStream(RADIOLIB_SX126X_CMD_NOP, NULL, 0, false,
-                                                false);   // the NSS edge wakes the chip
-    if (state != RADIOLIB_ERR_NONE) continue;
+    // The response to the wake-up NOP is not reliable while the chip is leaving sleep. BUSY is the
+    // confirmation that matters here, matching RadioLib's own standby wake-up sequence.
+    (void)radio->mod->SPIwriteStream(RADIOLIB_SX126X_CMD_NOP, NULL, 0, false, false);
     for (int i = 0; i < 60; i++) {   // warm start takes about 340 us, allow 3 ms
       if (!radio->mod->hal->digitalRead(radio->mod->getGpio())) return true;
       radio->mod->hal->delayMicroseconds(50);
