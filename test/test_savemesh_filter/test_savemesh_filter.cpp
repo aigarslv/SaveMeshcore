@@ -2,10 +2,19 @@
 
 #include "ForwardFilter.h"
 #include "RepeaterPrefsPolicy.h"
+#include "helpers/radiolib/RadioStatePolicy.h"
 #include "ChannelMatch.h"
 #include "CliParse.h"
 
 using namespace mesh;
+
+TEST(RadioRetunePolicy, AllowsOnlyIdleOrQuietReceiveState) {
+  for (uint16_t state = 0; state <= UINT8_MAX; state++) {
+    bool expected = state == radio_state::IDLE || state == radio_state::RX;
+    EXPECT_EQ(radio_state::canReconfigure(state, false), expected) << state;
+  }
+  EXPECT_FALSE(radio_state::canReconfigure(radio_state::RX, true));
+}
 
 static Packet packet(uint8_t route, uint8_t type, uint8_t hash_size = 1, uint8_t hops = 0) {
   Packet p{};

@@ -69,6 +69,11 @@ public:
 
   virtual void resetAGC() { }
 
+  /**
+   * \returns true when runtime radio parameters can be changed without interrupting radio work.
+   */
+  virtual bool canReconfigure() { return false; }
+
   virtual bool isInRecvMode() const = 0;
 
   /**
