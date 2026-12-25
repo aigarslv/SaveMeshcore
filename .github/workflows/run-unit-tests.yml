@@ -25,7 +25,7 @@ jobs:
           python3 .github/scripts/test_check_platformio_flash_size.py
 
       - name: Run Unit Tests
-        run: pio test -e native -e native_kiss_modem -e native_savemesh -e native_savemesh_prefs -vv
+        run: pio test -e native -e native_kiss_modem -e native_savemesh -e native_savemesh_prefs -e native_savemesh_policy -vv
 
       - name: Upload Test Results
         # Upload test results even if the test step failed.
@@ -37,3 +37,4 @@ jobs:
             .pio/build/native/
             .pio/build/native_savemesh/
             .pio/build/native_savemesh_prefs/
+            .pio/build/native_savemesh_policy/
