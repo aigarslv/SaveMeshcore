@@ -558,6 +558,8 @@ Packet* Mesh::createGroupDatagram(uint8_t type, const GroupChannel& channel, con
 }
 
 Packet* Mesh::createAck(const uint8_t* ack, uint8_t len) {
+  if (len > sizeof(Packet::payload)) return NULL;  // invalid arg
+
   Packet* packet = obtainNewPacket();
   if (packet == NULL) {
     MESH_DEBUG_PRINTLN("%s Mesh::createAck(): error, packet pool empty", getLogDateTime());
@@ -572,6 +574,8 @@ Packet* Mesh::createAck(const uint8_t* ack, uint8_t len) {
 }
 
 Packet* Mesh::createMultiAck(const uint8_t* ack, uint8_t len, uint8_t remaining) {
+  if (len > sizeof(Packet::payload) - 1) return NULL;  // invalid arg
+
   Packet* packet = obtainNewPacket();
   if (packet == NULL) {
     MESH_DEBUG_PRINTLN("%s Mesh::createMultiAck(): error, packet pool empty", getLogDateTime());
