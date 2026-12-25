@@ -24,6 +24,9 @@ jobs:
           python3 test/check_savemesh_leds.py
           python3 .github/scripts/test_check_platformio_flash_size.py
 
+      - name: Run CLI Tests
+        run: pio test -e native_savemesh_cli -vv
+
       - name: Run Unit Tests
         run: pio test -e native -e native_kiss_modem -e native_savemesh -e native_savemesh_prefs -e native_savemesh_policy -vv
 
