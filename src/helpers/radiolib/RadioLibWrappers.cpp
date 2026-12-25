@@ -109,13 +109,24 @@ void RadioLibWrapper::loop() {
   }
 }
 
-void RadioLibWrapper::startRecv() {
+void RadioLibWrapper::startRecv(bool preserve_interrupt) {
+  // A delayed ISR can publish RX_DONE after maintenance was atomically finished.
+  // Leave that packet for recvRaw() instead of issuing a new receive command.
+  if (preserve_interrupt && (state & radio_state::INT_READY) != 0) return;
+
   #if defined(USE_LR2021)
   _radio->standby(); // without this LR2021 can throw -706 when calling startReceive after hardware CAD when side detectors are enabled
   #endif
   int err = _radio->startReceive();
   if (err == RADIOLIB_ERR_NONE) {
-    state = radio_state::RX;
+    if (preserve_interrupt) {
+      // Preserve an RX_DONE delivered while startReceive() was using SPI.
+      noInterrupts();
+      state = radio_state::receiveStarted(state);
+      interrupts();
+    } else {
+      state = radio_state::RX;
+    }
   } else {
     MESH_DEBUG_PRINTLN("RadioLibWrapper: error: startReceive(%d)", err);
   }
@@ -124,8 +135,8 @@ void RadioLibWrapper::startRecv() {
 bool RadioLibWrapper::tryBeginMaintenance() {
   uint8_t previous_state;
 
-  // Reserve with interrupts off only for the state transition. SPI stays outside
-  // this critical section because isReceivingPacket() may query the radio.
+  // Reserve with interrupts off only for the state transition. All radio queries
+  // stay outside this critical section because they may use SPI.
   noInterrupts();
   previous_state = state;
   bool reserved = radio_state::canBeginMaintenance(previous_state);
@@ -133,12 +144,21 @@ bool RadioLibWrapper::tryBeginMaintenance() {
   interrupts();
   if (!reserved) return false;
 
-  bool receiving_packet = isReceivingPacket();
+  // DIO can already be asserted without its edge having reached setFlag(). Read
+  // RX_DONE directly after reserving, then once more if the packet-state query
+  // did not already prove that maintenance must be deferred.
+  bool rx_done = radio_state::isIrqAsserted(_radio->checkIrq(RADIOLIB_IRQ_RX_DONE));
+  bool receiving_packet = false;
+  if (!rx_done) {
+    receiving_packet = isReceivingPacket();
+    rx_done = radio_state::isIrqAsserted(_radio->checkIrq(RADIOLIB_IRQ_RX_DONE));
+  }
 
-  // An ISR may have completed RX while the chip was queried. In that case,
-  // cancel the reservation without consuming INT_READY so recvRaw() sees it.
+  // Preserve both hardware-latched RX_DONE and an ISR-delivered INT_READY, then
+  // cancel the reservation so normal recvRaw() can consume a completed packet.
   noInterrupts();
-  if (receiving_packet || (state & radio_state::INT_READY)) {
+  state = radio_state::preserveRxDone(state, rx_done);
+  if (radio_state::shouldCancelMaintenance(state, receiving_packet, rx_done)) {
     state = radio_state::cancelMaintenance(state, previous_state);
     reserved = false;
   }
@@ -150,11 +170,18 @@ bool RadioLibWrapper::tryBeginMaintenance() {
 }
 
 void RadioLibWrapper::endMaintenance() {
+  bool resume_receive = false;
+
   noInterrupts();
   if (radio_state::isMaintenance(state)) {
     state = radio_state::finishMaintenance(state);
+    resume_receive = radio_state::shouldResumeReceive(state);
   }
   interrupts();
+
+  // A pending packet keeps DIO asserted and must be left for recvRaw(). Otherwise
+  // resume synchronously so ESP32 cannot enter light sleep with the radio idle.
+  if (resume_receive) startRecv(true);
 }
 
 bool RadioLibWrapper::isInRecvMode() const {
