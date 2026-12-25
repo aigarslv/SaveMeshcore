@@ -13,7 +13,6 @@ public:
   CustomSX1268Wrapper(CustomSX1268& radio, mesh::MainBoard& board) : RadioLibWrapper(radio, board) { }
 
   void setParams(float freq, float bw, uint8_t sf, uint8_t cr) override {
-    idle();  // standby while reconfiguring; the next recvRaw() restarts Rx
     ((CustomSX1268 *)_radio)->setFrequency(freq);
     ((CustomSX1268 *)_radio)->setSpreadingFactor(sf);
     ((CustomSX1268 *)_radio)->setBandwidth(bw);
@@ -52,5 +51,5 @@ public:
     return ((CustomSX1268 *)_radio)->getRxBoostedGainMode();
   }
 
-  void doResetAGC() override { sx126xResetAGC((SX126x *)_radio, getRxBoostedGainMode()); sx126xApplyAgcLockupFix((SX126x *)_radio); }
+  void doResetAGC() override { sx126xResetAGC((SX126x *)_radio, getRxBoostedGainMode()); }
 };
