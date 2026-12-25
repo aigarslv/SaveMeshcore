@@ -51,6 +51,18 @@ namespace {
 
 class TestBoard : public mesh::MainBoard {
 public:
+  float adc_multiplier = 0;
+  int fem_rx_gain = -1;
+  KeyValueStore* prefs = nullptr;
+
+  bool setAdcMultiplier(float m) override { adc_multiplier = m; return true; }
+  bool handleCommand(const char* command, uint32_t, char* reply) override {   // as on the boards with a FEM
+    if (memcmp(command, "set radio.fem.rxgain ", 21) != 0) return false;
+    fem_rx_gain = strcmp(&command[21], "on") == 0;
+    prefs->setByKey("fem_rxgain", fem_rx_gain ? "1" : "0");
+    strcpy(reply, "OK");
+    return true;
+  }
   uint16_t getBattMilliVolts() override { return 4000; }
   const char* getManufacturerName() const override { return "test"; }
   void reboot() override { }
@@ -66,7 +78,6 @@ public:
 // One boot of a repeater: the settings part of MyMesh::begin() on an STM32WL board.
 class Node : public CommonCLICallbacks {
   MockFS* _fs;
-  TestBoard board;
   TestClock clock;
   SensorManager sensors;
   TransportKeyStore keys;
@@ -75,12 +86,24 @@ class Node : public CommonCLICallbacks {
   mesh::LocalIdentity id;
 
 public:
+  TestBoard board;
   NodePrefs prefs;
   FilterPrefs filter;
   CommonCLI cli;
+  int tx_power = -1, rx_gain = -1, flood_advert_timer = -1;   // last value put in use, -1 = none
+
+  // Everything that a save would store.
+  std::string stored() {
+    std::string text;
+    MockFile f;
+    f.data = &text;
+    prefs.saveSerial(f);
+    return text;
+  }
 
   explicit Node(MockFS& fs)
     : _fs(&fs), regions(keys), cli(board, clock, sensors, regions, acl, &prefs, this) {
+    board.prefs = prefs.getCustom();
     prefs.sf = 8;   // build defaults
     prefs.cr = 8;
     prefs.freq = 869.618f;
@@ -116,11 +139,12 @@ public:
   bool formatFileSystem() override { return false; }
   void sendSelfAdvertisement(int, bool) override { }
   void updateAdvertTimer() override { }
-  void updateFloodAdvertTimer() override { }
+  void updateFloodAdvertTimer() override { flood_advert_timer = prefs.flood_advert_interval; }
   void setLoggingOn(bool) override { }
   void eraseLogFile() override { }
   void dumpLogFile() override { }
-  void setTxPower(int8_t) override { }
+  void setTxPower(int8_t dbm) override { tx_power = dbm; }
+  bool setRxBoostedGain(bool on) override { rx_gain = on; return true; }
   void formatNeighborsReply(char*) override { }
   void formatStatsReply(char*) override { }
   void formatRadioStatsReply(char*) override { }
@@ -323,6 +347,145 @@ TEST(NodePrefsFile, UnreadableLegacyFileIsNotHiddenByDefaults) {
   after.boot();
   EXPECT_FALSE(after.cli.prefsReadFailed());
   EXPECT_EQ(fs.files.count(NODE_PREFS_FILE), 1u);
+}
+
+TEST(NodePrefsFile, FailedSaveUndoesTheCommand) {
+  const char* commands[] = {
+    "set radio 868.1,125,9,5", "set radio.rxgain off", "set radio.fem.rxgain on", "set tx 5", "set af 2",
+    "set int.thresh 3", "set cad on", "set rxdelay 3", "set agc.reset.interval 40", "set path.hash.mode 2",
+    "set multi.acks 1", "set txdelay 1", "set direct.txdelay 1", "set allow.read.only on",
+    "set flood.advert.interval 100", "set advert.interval 120", "set advert.loc prefs", "set guest.password g1",
+    "set ro.password r1", "password p1", "set name new", "set repeat off", "set lat 56.9", "set lon 24.1",
+    "set flood.max.unscoped 9", "set flood.max.advert 9", "set flood.max 9", "set owner.info me",
+    "set loop.detect strict", "set freq 868.2", "set adc.multiplier 1.5",
+  };
+  for (bool no_overwrite : {false, true}) {
+    for (const char* command : commands) {
+      SCOPED_TRACE(command);
+      MockFS fs = savedNode(1, 3, 4, no_overwrite);
+      Node node(fs);
+      node.boot();
+      const std::string before = node.stored();
+      const std::string file = fs.files.at(NODE_PREFS_FILE);
+
+      fs.fail_open = true;
+      EXPECT_EQ(node.run(command), "Error: could not save, the old setting is kept");
+      EXPECT_EQ(node.stored(), before);
+      EXPECT_EQ(fs.files.at(NODE_PREFS_FILE), file);
+      EXPECT_FALSE(node.prefs.isDirty());
+
+      fs.fail_open = false;
+      node.cli.savePrefs(&fs);   // a later save does not store it
+      EXPECT_EQ(fs.files.at(NODE_PREFS_FILE), before);
+
+      EXPECT_NE(node.run(command).rfind("Error", 0), 0u);   // a retry is saved
+      EXPECT_NE(node.stored(), before);
+      EXPECT_EQ(fs.files.at(NODE_PREFS_FILE), node.stored());
+    }
+  }
+}
+
+TEST(NodePrefsFile, FailedSavePutsTheOldValuesBackInUse) {
+  MockFS fs = savedNode(1, 3, 4, false);
+  Node node(fs);
+  node.boot();
+  ASSERT_EQ(node.run("set tx 20"), "OK");
+  ASSERT_EQ(node.run("set flood.advert.interval 72"), "OK");
+  ASSERT_EQ(node.run("set adc.multiplier 1.25").rfind("OK", 0), 0u);
+  ASSERT_EQ(node.run("set radio.fem.rxgain on"), "OK");
+
+  fs.fail_open = true;
+  node.run("set tx 5");
+  node.run("set flood.advert.interval 100");
+  node.run("set adc.multiplier 1.5");
+  node.run("set radio.fem.rxgain off");
+  node.run("set radio.rxgain off");
+  EXPECT_EQ(node.tx_power, 20);
+  EXPECT_EQ(node.flood_advert_timer, 72);
+  EXPECT_FLOAT_EQ(node.board.adc_multiplier, 1.25f);
+  EXPECT_EQ(node.board.fem_rx_gain, 1);
+  EXPECT_EQ(node.rx_gain, 1);
+}
+
+TEST(NodePrefsFile, LaterSaveDoesNotStoreAFailedRadioChange) {
+  for (bool no_overwrite : {false, true}) {
+    MockFS fs = savedNode(1, 3, 4, no_overwrite);
+    Node node(fs);
+    node.boot();
+    fs.fail_open = true;
+    node.run("set radio 869.618,125,8,8");
+    fs.fail_open = false;
+    EXPECT_EQ(node.run("set flood.max 20"), "OK");
+    Node after(fs);
+    after.boot();
+    expectSavedNode(after);
+    EXPECT_FLOAT_EQ(after.prefs.bw, 62.5f);
+    EXPECT_EQ(after.prefs.flood_max, 20);
+  }
+}
+
+// A file system that cannot remove the main file, or rename over it.
+struct StuckMainFile : MockFS {
+  bool remove(const char* name) { return strcmp(name, NODE_PREFS_FILE) != 0 && MockFS::remove(name); }
+};
+
+TEST(NodePrefsFile, BackupStaysUntilItIsRestored) {
+  StuckMainFile fs;
+  fs.rename_fails_on_existing = true;
+  fs.files[NODE_PREFS_FILE] = "{name:\"incomplete\",";
+  fs.files[NODE_PREFS_BACKUP] = "{name:\"hill\",f_adv_int:72}";
+  const std::string backup = fs.files[NODE_PREFS_BACKUP];
+  NodePrefs prefs;
+  EXPECT_EQ(node_prefs_file::load(&fs, prefs), node_prefs_file::LoadResult::UNREADABLE);   // blocks saves
+  EXPECT_STREQ(prefs.node_name, "hill");
+  EXPECT_EQ(prefs.flood_advert_interval, 72);
+  EXPECT_EQ(fs.files[NODE_PREFS_BACKUP], backup);
+
+  MockFS& repaired = fs;
+  NodePrefs after;
+  EXPECT_EQ(node_prefs_file::load(&repaired, after), node_prefs_file::LoadResult::LOADED);
+  EXPECT_EQ(fs.files[NODE_PREFS_FILE], backup);
+  EXPECT_EQ(fs.files.count(NODE_PREFS_BACKUP), 0u);
+}
+
+TEST(NodePrefsFile, NoSaveWhileTheBackupIsNotRestored) {
+  MockFS fs = savedNode(1, 3, 4, true);
+  fs.files[NODE_PREFS_BACKUP] = fs.files[NODE_PREFS_FILE];
+  fs.files[NODE_PREFS_FILE].resize(100);
+  fs.fail_rename = true;
+  Node node(fs);
+  node.boot();
+  expectSavedNode(node);
+  fs.fail_rename = false;
+  const auto files = fs.files;
+  EXPECT_EQ(node.run("set flood.max 20").rfind("Error: could not save", 0), 0u);
+  EXPECT_EQ(fs.files, files);
+
+  Node after(fs);
+  after.boot();
+  expectSavedNode(after);
+  EXPECT_EQ(after.run("set flood.max 20"), "OK");
+}
+
+TEST(NodePrefsFile, DamagedFileLeavesNothingInARestoredBackup) {
+  MockFS fs;
+  fs.rename_fails_on_existing = true;
+  fs.files[NODE_PREFS_FILE] = "{name:\"incomplete\",f_adv_int:72,";
+  fs.files[NODE_PREFS_BACKUP] = "{name:\"hill\"}";
+  NodePrefs prefs;
+  prefs.flood_advert_interval = 49;
+  EXPECT_EQ(node_prefs_file::load(&fs, prefs), node_prefs_file::LoadResult::LOADED);
+  EXPECT_STREQ(prefs.node_name, "hill");
+  EXPECT_EQ(prefs.flood_advert_interval, 49);
+}
+
+TEST(NodePrefsFile, BootAndQueriesDoNotWrite) {
+  MockFS fs = savedNode(1, 3, 4, true);
+  fs.steps_until_crash = 0;   // the first change would end the test
+  Node node(fs);
+  node.boot();
+  node.run("get radio");
+  EXPECT_FALSE(fs.dead);
 }
 
 int main(int argc, char** argv) {

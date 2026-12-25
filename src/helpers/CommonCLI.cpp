@@ -171,8 +171,51 @@ uint8_t CommonCLI::buildAdvertData(uint8_t node_type, uint8_t* app_data) {
 
 void CommonCLI::handleCommand(uint32_t sender_timestamp, char* command, char* reply) {
   _save_failed = false;
+  _before = *_prefs;
   runCommand(sender_timestamp, command, reply);
-  if (_save_failed) strcpy(reply, "Error: could not save, a reboot brings back the old setting");
+  if (_save_failed) {
+    undoCommand();
+    strcpy(reply, "Error: could not save, the old setting is kept");
+  }
+}
+
+// Puts back the settings from before a command that could not be saved. Otherwise the next save
+// would store them after all, and a retry could look like there is nothing left to save.
+void CommonCLI::undoCommand() {
+  const NodePrefs& old = _before;
+  NodePrefs& now = *_prefs;
+  const bool tx_power = now.tx_power_dbm != old.tx_power_dbm;
+  const bool rx_gain = now.rx_boosted_gain != old.rx_boosted_gain;
+  const bool fem_rx_gain = now.radio_fem_rxgain != old.radio_fem_rxgain;
+  const bool fem_tx_gain = now.radio_fem_txgain != old.radio_fem_txgain;
+  const bool adc = now.adc_multiplier != old.adc_multiplier;
+  const bool advert = now.advert_interval != old.advert_interval;
+  const bool flood_advert = now.flood_advert_interval != old.flood_advert_interval;
+  const bool gps = now.gps_enabled != old.gps_enabled || now.gps_period != old.gps_period
+      || now.gps_first_fix != old.gps_first_fix;
+#ifdef WITH_BRIDGE
+  const bool bridge_state = now.bridge_enabled != old.bridge_enabled;
+  const bool bridge = now.bridge_baud != old.bridge_baud || now.bridge_channel != old.bridge_channel
+      || strcmp(now.bridge_secret, old.bridge_secret) != 0;
+#endif
+
+  now = old;   // the parts of NodePrefs keep pointing at *_prefs, also in the copy
+
+  // some settings are already in use when they are saved
+  if (tx_power) _callbacks->setTxPower(now.tx_power_dbm);
+  if (rx_gain) _callbacks->setRxBoostedGain(now.rx_boosted_gain);
+  if (fem_rx_gain) _board->handleCommand(now.radio_fem_rxgain ? "set radio.fem.rxgain on" : "set radio.fem.rxgain off", 0, tmp);
+  if (fem_tx_gain) _board->handleCommand(now.radio_fem_txgain ? "set radio.fem.txgain on" : "set radio.fem.txgain off", 0, tmp);
+  if (adc) _board->setAdcMultiplier(now.adc_multiplier);
+  if (advert) _callbacks->updateAdvertTimer();
+  if (flood_advert) _callbacks->updateFloodAdvertTimer();
+  if (gps) now.getGpsPrefs()->apply(*_sensors);
+  else now.getGpsPrefs()->applyGuardReference(*_sensors);
+#ifdef WITH_BRIDGE
+  if (bridge) _callbacks->restartBridge();
+  if (bridge_state) _callbacks->setBridgeState(now.bridge_enabled);
+#endif
+  now.clearDirty();   // the board commands mark their setting as changed
 }
 
 void CommonCLI::runCommand(uint32_t sender_timestamp, char* command, char* reply) {

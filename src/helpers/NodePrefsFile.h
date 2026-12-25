@@ -22,7 +22,7 @@ enum class LoadResult : uint8_t {
   MISSING,      // no saved settings, or an empty file
   LOADED,
   DAMAGED,      // opened but incomplete: part of the settings may have been read
-  UNREADABLE    // could not be opened: it may still hold good settings
+  UNREADABLE    // could not be opened, or restored from its backup: good settings may still be stored
 };
 
 // RP2040 always wants an open mode; the other platforms read by default.
@@ -82,20 +82,39 @@ LoadResult readFile(FS* fs, const char* path, ConfigSerializer& prefs) {
   return result;
 }
 
+// Parses a file without applying any setting.
+class SyntaxCheck : public ConfigSerializer {
+protected:
+  void structure() override { }
+};
+
+// Replaces the main file with its backup. The backup is only gone when this succeeds.
+template<class FS>
+bool restoreBackup(FS* fs) {
+  if (fs->rename(NODE_PREFS_BACKUP, NODE_PREFS_FILE)) return true;
+  return fs->exists(NODE_PREFS_FILE) && fs->remove(NODE_PREFS_FILE)
+      && fs->rename(NODE_PREFS_BACKUP, NODE_PREFS_FILE);
+}
+
 template<class FS>
 LoadResult load(FS* fs, ConfigSerializer& prefs) {
-  LoadResult result = readFile(fs, NODE_PREFS_FILE, prefs);
-  if (result == LoadResult::UNREADABLE) return result;   // change nothing, the next boot tries again
-
-  if (result != LoadResult::LOADED && fs->exists(NODE_PREFS_BACKUP)) {
-    LoadResult backup = readFile(fs, NODE_PREFS_BACKUP, prefs);
-    if (backup == LoadResult::UNREADABLE) return backup;
-    if (backup == LoadResult::LOADED) {
-      if (fs->exists(NODE_PREFS_FILE)) fs->remove(NODE_PREFS_FILE);
-      fs->rename(NODE_PREFS_BACKUP, NODE_PREFS_FILE);   // if this fails, the backup is used again
-      result = backup;
+  if (fs->exists(NODE_PREFS_BACKUP)) {
+    // Choose the file before applying it, so a damaged one leaves nothing behind in 'prefs'.
+    SyntaxCheck check;
+    LoadResult main = readFile(fs, NODE_PREFS_FILE, check);
+    if (main == LoadResult::UNREADABLE) return main;   // change nothing, the next boot tries again
+    if (main != LoadResult::LOADED) {
+      LoadResult backup = readFile(fs, NODE_PREFS_BACKUP, check);
+      if (backup == LoadResult::UNREADABLE) return backup;
+      if (backup == LoadResult::LOADED && !restoreBackup(fs)) {
+        readFile(fs, NODE_PREFS_BACKUP, prefs);
+        return LoadResult::UNREADABLE;   // run on the backup, but save nothing that could replace it
+      }
     }
   }
+
+  LoadResult result = readFile(fs, NODE_PREFS_FILE, prefs);
+  if (result == LoadResult::UNREADABLE) return result;
   // An unfinished save is never used: the settings it would have replaced are still there.
   if (fs->exists(NODE_PREFS_TMP)) fs->remove(NODE_PREFS_TMP);
   if (result == LoadResult::LOADED && fs->exists(NODE_PREFS_FILE) && fs->exists(NODE_PREFS_BACKUP)) {
