@@ -21,18 +21,22 @@ protected:
   uint16_t _num_floor_samples;
   int32_t _floor_sample_sum;
   uint8_t _preamble_sf;
+  uint32_t _last_rx_check;
+  bool _rx_stopped_seen;
 
   void idle();
   void startRecv();
   float packetScoreInt(float snr, int sf, int packet_len);
+  void checkReceiver();
   virtual bool isReceivingPacket() =0;
+  virtual bool isRxStopped() { return false; }   // true if the chip itself reports that it is not in Rx
   virtual bool lastRxHadCRC() { return true; }
   virtual bool safeResetAGC() { return false; }   // SaveMeshcore: true if done, false = use doResetAGC()
   virtual void doResetAGC();
 
 public:
   RadioLibWrapper(PhysicalLayer& radio, mesh::MainBoard& board)
-    : _radio(&radio), _board(&board), _preamble_sf(0) {
+    : _radio(&radio), _board(&board), _preamble_sf(0), _last_rx_check(0), _rx_stopped_seen(false) {
     n_recv = n_sent = n_recv_errors = 0;
   }
 

@@ -11,6 +11,8 @@
 #define NUM_NOISE_FLOOR_SAMPLES  64
 #define SAMPLING_THRESHOLD  14
 
+#define RX_CHECK_INTERVAL_MILLIS  1000
+
 static volatile uint8_t state = STATE_IDLE;
 
 // this function is called when a complete packet
@@ -37,6 +39,8 @@ void RadioLibWrapper::begin() {
   _noise_floor = 0;
   _threshold = 0;
   _cad_enabled = false;
+  _last_rx_check = millis();
+  _rx_stopped_seen = false;
 
   // start average out some samples
   _num_floor_samples = 0;
@@ -87,7 +91,36 @@ void RadioLibWrapper::resetAGC() {
   _floor_sample_sum = 0;
 }
 
+// The DIO1 interrupt is edge-triggered. If its edge is missed, the pin stays high, no further edge
+// comes and the node hears nothing until its next transmit. The same silence follows if the chip
+// leaves Rx while 'state' still says Rx. Ask the chip itself, about once a second.
+void RadioLibWrapper::checkReceiver() {
+  if (state != STATE_RX) {   // sending, restarting, or a packet is already waiting to be read
+    _rx_stopped_seen = false;
+    return;
+  }
+  uint32_t now = millis();
+  if (now - _last_rx_check < RX_CHECK_INTERVAL_MILLIS) return;
+  _last_rx_check = now;
+
+  if (_radio->checkIrq(RADIOLIB_IRQ_RX_DONE) > 0) {
+    MESH_DEBUG_PRINTLN("RadioLibWrapper: missed RX_DONE interrupt");
+    setFlag();   // recvRaw() now reads the packet. Harmless if the interrupt fired in the meantime
+    return;
+  }
+
+  bool stopped = isRxStopped();
+  if (stopped && _rx_stopped_seen) {   // two checks in a row, so not a one-off bad read
+    MESH_DEBUG_PRINTLN("RadioLibWrapper: radio left Rx, restarting it");
+    idle();   // recvRaw() restarts Rx
+    stopped = false;
+  }
+  _rx_stopped_seen = stopped;
+}
+
 void RadioLibWrapper::loop() {
+  checkReceiver();
+
   if (state == STATE_RX && _num_floor_samples < NUM_NOISE_FLOOR_SAMPLES) {
     if (!isReceivingPacket()) {
       int rssi = getCurrentRSSI();

@@ -3,6 +3,7 @@
 #include "CustomSTM32WLx.h"
 #include "SX126xSafeResetAGC.h"
 #include "RadioLibWrappers.h"
+#include "SX126xRxCheck.h"
 #include "SX126xReset.h"
 #include <math.h>
 
@@ -30,6 +31,7 @@ public:
   bool isReceivingPacket() override { 
     return ((CustomSTM32WLx *)_radio)->isReceiving();
   }
+  bool isRxStopped() override { return sx126xRxStopped((SX126x *)_radio); }
   float getCurrentRSSI() override {
     return ((CustomSTM32WLx *)_radio)->getRSSI(false);
   }
