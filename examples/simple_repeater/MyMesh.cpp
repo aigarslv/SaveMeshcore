@@ -1155,6 +1155,13 @@ void MyMesh::begin(FILESYSTEM *fs) {
   }
   _filter_prefs.applyFloodMaxAdvert(_fs, _prefs.flood_max_advert,
                                     [this]() { return _cli.savePrefs(_fs); });
+#if defined(CUSTOM_STM32WLX_WRAPPER_BUILD)
+  // Do not advance past a failed node-prefs save in the preceding version 3 step.
+  if (!_filter_prefs.floodMaxAdvertPending()) {
+    _filter_prefs.applySTM32WLRxGain(_fs, _prefs.rx_boosted_gain,
+                                     [this]() { return _cli.savePrefs(_fs); });
+  }
+#endif
   acl.load(_fs, self_id);
   // TODO: key_store.begin();
   region_map.load(_fs);
