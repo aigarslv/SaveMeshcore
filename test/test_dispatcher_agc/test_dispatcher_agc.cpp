@@ -30,16 +30,16 @@ public:
   }
   bool isSendComplete() override { return send_complete; }
   void onSendFinished() override {}
-  bool resetAGC() override {
+  mesh::AGCResetResult resetAGC() override {
     reset_attempts++;
-    return reset_succeeds;
+    return reset_result;
   }
   bool isInRecvMode() const override { return !send_started; }
   float getLastRSSI() const override { return -100.0f; }
   float getLastSNR() const override { return 5.0f; }
 
   bool deliver_packet = false;
-  bool reset_succeeds = false;
+  mesh::AGCResetResult reset_result = mesh::AGCResetResult::FAILED;
   bool send_started = false;
   bool send_complete = false;
   uint32_t estimated_airtime = 10;
@@ -118,7 +118,7 @@ TEST(DispatcherAGC, FailedResetRetriesAfterFiveSecondsAndSuccessClearsRetry) {
   dispatcher.loop();   // futureMillis() uses a strict "has passed" comparison
   EXPECT_EQ(radio.reset_attempts, 1);
 
-  radio.reset_succeeds = true;
+  radio.reset_result = mesh::AGCResetResult::SUCCEEDED;
   clock.now++;
   dispatcher.loop();
   ASSERT_EQ(radio.reset_attempts, 2);
@@ -128,12 +128,69 @@ TEST(DispatcherAGC, FailedResetRetriesAfterFiveSecondsAndSuccessClearsRetry) {
   EXPECT_EQ(radio.reset_attempts, 2);
 }
 
+TEST(DispatcherAGC, DeferredResetKeepsNormalCadenceAndDoesNotRecordSuccess) {
+  TestClock clock;
+  TestRadio radio;
+  TestPacketManager manager;
+  TestDispatcher dispatcher(radio, clock, manager);
+  radio.reset_result = mesh::AGCResetResult::DEFERRED;
+  dispatcher.begin();
+
+  dispatcher.loop();
+  ASSERT_EQ(radio.reset_attempts, 1);
+
+  clock.now = 1 + RETRY_MS + 1;
+  dispatcher.loop();   // reservation refusal must not enter fast retry
+  EXPECT_EQ(radio.reset_attempts, 1);
+
+  clock.now = RESET_INTERVAL_MS - 100;
+  radio.deliver_packet = true;
+  dispatcher.loop();
+
+  clock.now = 1 + RESET_INTERVAL_MS;
+  dispatcher.loop();   // strict normal deadline: not yet
+  EXPECT_EQ(radio.reset_attempts, 1);
+
+  clock.now++;
+  dispatcher.loop();   // no success was recorded, so recent RX cannot suppress the forced retry
+  EXPECT_EQ(radio.reset_attempts, 2);
+}
+
+TEST(DispatcherAGC, DeferredResetPreservesPendingFailedRetry) {
+  TestClock clock;
+  TestRadio radio;
+  TestPacketManager manager;
+  TestDispatcher dispatcher(radio, clock, manager);
+  dispatcher.begin();
+
+  dispatcher.loop();   // t=1: an attempted reset fails
+  ASSERT_EQ(radio.reset_attempts, 1);
+
+  radio.reset_result = mesh::AGCResetResult::DEFERRED;
+  clock.now = 1 + RETRY_MS + 1;
+  dispatcher.loop();   // maintenance reservation is refused
+  ASSERT_EQ(radio.reset_attempts, 2);
+
+  clock.now += RETRY_MS;
+  dispatcher.loop();   // the existing retry remains pending at the strict 5-second deadline
+  EXPECT_EQ(radio.reset_attempts, 2);
+
+  radio.reset_result = mesh::AGCResetResult::SUCCEEDED;
+  clock.now++;
+  dispatcher.loop();
+  ASSERT_EQ(radio.reset_attempts, 3);
+
+  clock.now += RETRY_MS + 1;
+  dispatcher.loop();   // success clears the pending retry
+  EXPECT_EQ(radio.reset_attempts, 3);
+}
+
 TEST(DispatcherAGC, QuietChannelDeferralKeepsNormalCadence) {
   TestClock clock;
   TestRadio radio;
   TestPacketManager manager;
   TestDispatcher dispatcher(radio, clock, manager);
-  radio.reset_succeeds = true;
+  radio.reset_result = mesh::AGCResetResult::SUCCEEDED;
   dispatcher.begin();
 
   dispatcher.loop();
@@ -165,7 +222,7 @@ TEST(DispatcherAGC, QueuedTransmitDeferralKeepsNormalCadence) {
   TestRadio radio;
   TestPacketManager manager;
   TestDispatcher dispatcher(radio, clock, manager);
-  radio.reset_succeeds = true;
+  radio.reset_result = mesh::AGCResetResult::SUCCEEDED;
   manager.setQueued(true);
   dispatcher.begin();
 
@@ -206,7 +263,7 @@ TEST(DispatcherAGC, FailedResetQueuedTransmitRetainsRetryCadence) {
   ASSERT_EQ(radio.reset_attempts, 1);
 
   manager.setQueued(false);
-  radio.reset_succeeds = true;
+  radio.reset_result = mesh::AGCResetResult::SUCCEEDED;
   clock.now += RETRY_MS;
   dispatcher.loop();   // strict retry deadline: not yet
   EXPECT_EQ(radio.reset_attempts, 1);

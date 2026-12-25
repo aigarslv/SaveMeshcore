@@ -17,6 +17,15 @@ public:
 };
 
 /**
+ * \brief Result of an AGC reset request.
+ */
+enum class AGCResetResult : uint8_t {
+  DEFERRED,   // maintenance was not reserved, so no reset was attempted
+  SUCCEEDED,
+  FAILED      // maintenance was reserved, but the reset did not complete
+};
+
+/**
  * \brief  Abstraction of this device's packet radio.
 */
 class Radio {
@@ -68,9 +77,10 @@ public:
   virtual void setCADEnabled(bool enable) { }
 
   /**
-   * \returns true if the AGC reset completed, false if it was deferred or failed.
+   * \returns DEFERRED if no reset was attempted, SUCCEEDED if it completed, or FAILED after
+   *          an unsuccessful maintenance attempt.
    */
-  virtual bool resetAGC() { return false; }
+  virtual AGCResetResult resetAGC() { return AGCResetResult::DEFERRED; }
 
   /**
    * \brief Atomically reserve an idle radio for runtime maintenance.
