@@ -40,6 +40,10 @@ inline uint8_t finishMaintenancePreservingRx(uint8_t maintenance_state) {
   return IDLE | (maintenance_state & INT_READY);
 }
 
+inline uint8_t finishMaintenanceDiscardingRx(uint8_t) {
+  return IDLE;
+}
+
 inline bool shouldResumeReceive(uint8_t finished_state) {
   return finished_state == IDLE;
 }

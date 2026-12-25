@@ -80,9 +80,14 @@ public:
   virtual bool tryBeginMaintenance() { return false; }
 
   /**
-   * \brief Release a successful runtime-maintenance reservation.
+   * \brief Release maintenance without consuming a completed receive buffer.
    */
   virtual void endMaintenancePreservingRx() { }
+
+  /**
+   * \brief Release maintenance after invalidating any completed receive buffer.
+   */
+  virtual void endMaintenanceDiscardingRx() { }
 
   virtual bool isInRecvMode() const = 0;
 
