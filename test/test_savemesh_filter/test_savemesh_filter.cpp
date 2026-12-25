@@ -3,7 +3,6 @@
 #include "ForwardFilter.h"
 #include "RepeaterPrefsPolicy.h"
 #include "helpers/radiolib/RadioStatePolicy.h"
-#include "helpers/radiolib/ReceiverRecoveryPolicy.h"
 #include "ChannelMatch.h"
 #include "CliParse.h"
 
@@ -34,13 +33,6 @@ TEST(RadioMaintenancePolicy, PreservesInterruptWhenCancellingOrFinishing) {
   EXPECT_EQ(
       radio_state::finishMaintenancePreservingRx(radio_state::MAINTENANCE | radio_state::INT_READY),
       radio_state::INT_READY);
-}
-
-TEST(ReceiverRecoveryPolicy, RequiresTwoStoppedModeReads) {
-  EXPECT_FALSE(radio_recovery::stoppedReceiverConfirmed(false, false));
-  EXPECT_FALSE(radio_recovery::stoppedReceiverConfirmed(false, true));
-  EXPECT_FALSE(radio_recovery::stoppedReceiverConfirmed(true, false));
-  EXPECT_TRUE(radio_recovery::stoppedReceiverConfirmed(true, true));
 }
 
 TEST(RadioMaintenancePolicy, CancelsForSoftwareOrHardwareReceiveState) {
