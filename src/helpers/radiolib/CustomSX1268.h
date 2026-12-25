@@ -1,6 +1,7 @@
 #pragma once
 
 #include <RadioLib.h>
+#include "SX126xAgcLockupFix.h"
 
 class CustomSX1268 : public SX1268 {
   uint32_t _preambleMillis = 66;
@@ -76,6 +77,8 @@ class CustomSX1268 : public SX1268 {
     #endif
       setRfSwitchPins(SX126X_RXEN, SX126X_TXEN);
   #endif 
+
+      sx126xApplyAgcLockupFix(this);
 
       return true;  // success
     }
