@@ -1,6 +1,7 @@
 #include "MyMesh.h"
 #include <algorithm>
 #include <helpers/sensors/LPPDataHelpers.h>
+#include "TelemetryDeltas.h"
 #include <helpers/UTF8Helpers.h>
 #include "TempRadioTimer.h"
 
@@ -487,7 +488,8 @@ int MyMesh::handleRequest(ClientInfo *from, uint32_t sender_timestamp, uint8_t r
       r = region_map.getDefaultRegion();
     }
     uint8_t reply_len;
-    if (r && min_deltas_len >= 3 && min_deltas_len <= sizeof(from->extra.sensor.min_deltas)) {
+    if (r && min_deltas_len >= 3 && min_deltas_len <= sizeof(from->extra.sensor.min_deltas)
+        && payload_len >= 8 + (size_t)min_deltas_len && savemesh::isCompleteDeltaList(&payload[8], min_deltas_len)) {
       if (timeout_secs > TELEM_SUBSCRIBE_MAX_SECS) timeout_secs = TELEM_SUBSCRIBE_MAX_SECS;  // impose max
       from->extra.sensor.scope_region_id = r->id;
       from->extra.sensor.expiry_timestamp = getRTCClock()->getCurrentTime() + timeout_secs;
