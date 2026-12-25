@@ -146,8 +146,11 @@ void Dispatcher::loop() {
       MESH_DEBUG_PRINTLN("%s Dispatcher::loop(): AGC reset skipped, last rx %lu ms ago", getLogDateTime(), now - last_rx_good_time);
     } else {
       MESH_DEBUG_PRINTLN("%s Dispatcher::loop(): AGC reset", getLogDateTime());
-      _radio->resetAGC();
-      last_agc_reset_time = now ? now : 1;
+      if (_radio->resetAGC()) {
+        last_agc_reset_time = now ? now : 1;
+      } else {
+        MESH_DEBUG_PRINTLN("%s Dispatcher::loop(): AGC reset deferred or failed", getLogDateTime());
+      }
     }
     next_agc_reset_time = futureMillis(getAGCResetInterval());
   }

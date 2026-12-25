@@ -14,6 +14,11 @@ constexpr uint8_t MIN_FLOOD_ADVERT_INTERVAL = 47;
 constexpr uint8_t MAX_FLOOD_ADVERT_INTERVAL = 168;
 constexpr uint8_t DEFAULT_FLOOD_ADVERT_INTERVAL = 49;   // hours
 constexpr uint16_t DEFAULT_AGC_RESET_SECS = 500;        // stored in units of 4 seconds
+constexpr uint8_t DEFAULT_LORA_CR = 5;
+
+inline bool powersavingDefault(bool is_nrf52) {
+  return is_nrf52;
+}
 
 inline bool isPathHashModeAllowed(uint16_t value) {
   return value >= MIN_PATH_HASH_MODE && value <= MAX_PATH_HASH_MODE;

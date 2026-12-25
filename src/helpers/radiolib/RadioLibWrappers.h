@@ -31,8 +31,7 @@ protected:
   virtual bool isReceivingPacket() =0;
   virtual bool isRxStopped() { return false; }   // true if the chip itself reports that it is not in Rx
   virtual bool lastRxHadCRC() { return true; }
-  virtual bool safeResetAGC() { return false; }   // SaveMeshcore: true if done, false = use doResetAGC()
-  virtual void doResetAGC();
+  virtual bool doResetAGC();
 
 public:
   RadioLibWrapper(PhysicalLayer& radio, mesh::MainBoard& board)
@@ -47,6 +46,7 @@ public:
   bool startSendRaw(const uint8_t* bytes, int len) override;
   bool isSendComplete() override;
   void onSendFinished() override;
+  bool canReconfigure() override;
   bool isInRecvMode() const override;
   bool isChannelActive();
 
@@ -70,7 +70,7 @@ public:
   int getNoiseFloor() const override { return _noise_floor; }
   void triggerNoiseFloorCalibrate(int threshold) override;
   void setCADEnabled(bool enable) override { _cad_enabled = enable; }
-  void resetAGC() override;
+  bool resetAGC() override;
 
   void loop() override;
 

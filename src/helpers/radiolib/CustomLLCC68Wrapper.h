@@ -4,7 +4,6 @@
 #include "SX126xSafeResetAGC.h"
 #include "RadioLibWrappers.h"
 #include "SX126xRxCheck.h"
-#include "SX126xReset.h"
 
 class CustomLLCC68Wrapper : public RadioLibWrapper {
 public:
@@ -37,15 +36,15 @@ public:
   }
   float getLastRSSI() const override { return ((CustomLLCC68 *)_radio)->getRSSI(); }
   float getLastSNR() const override { return ((CustomLLCC68 *)_radio)->getSNR(); }
-  bool safeResetAGC() override { sx126xSafeResetAGC((SX126x *)_radio, getRxBoostedGainMode(), true); return true; }
-
   float packetScore(float snr, int packet_len) override {
     int sf = ((CustomLLCC68 *)_radio)->spreadingFactor;
     return packetScoreInt(snr, sf, packet_len);
   }
   uint8_t getSpreadingFactor() const override { return ((CustomLLCC68 *)_radio)->spreadingFactor; }
 
-  void doResetAGC() override { sx126xResetAGC((SX126x *)_radio, getRxBoostedGainMode()); sx126xApplyAgcLockupFix((SX126x *)_radio); }
+  bool doResetAGC() override {
+    return sx126xSafeResetAGC((SX126x *)_radio, getRxBoostedGainMode(), false);
+  }
 
   bool supportsRxBoostedGain() const override { return true; }
   bool setRxBoostedGainMode(bool en) override {

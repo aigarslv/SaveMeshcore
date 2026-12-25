@@ -2,10 +2,19 @@
 
 #include "ForwardFilter.h"
 #include "RepeaterPrefsPolicy.h"
+#include "helpers/radiolib/RadioStatePolicy.h"
 #include "ChannelMatch.h"
 #include "CliParse.h"
 
 using namespace mesh;
+
+TEST(RadioRetunePolicy, AllowsOnlyIdleOrQuietReceiveState) {
+  for (uint16_t state = 0; state <= UINT8_MAX; state++) {
+    bool expected = state == radio_state::IDLE || state == radio_state::RX;
+    EXPECT_EQ(radio_state::canReconfigure(state, false), expected) << state;
+  }
+  EXPECT_FALSE(radio_state::canReconfigure(radio_state::RX, true));
+}
 
 static Packet packet(uint8_t route, uint8_t type, uint8_t hash_size = 1, uint8_t hops = 0) {
   Packet p{};
@@ -159,6 +168,8 @@ struct TestPrefs {
   uint8_t loop_detect;
   uint8_t advert_interval;
   uint8_t flood_advert_interval;
+  uint8_t agc_reset_interval = 0;
+  uint8_t powersaving_enabled = 0;
 };
 
 TEST(RepeaterPrefsPolicy, LeavesAllowedValuesUnchanged) {
@@ -200,9 +211,10 @@ TEST(RepeaterPrefsPolicy, RepairsEveryStoredByteValue) {
   }
 }
 
-TEST(RepeaterPrefsPolicy, DefaultsAreStoredAsDocumentedAndNeedNoRepair) {
-  struct : TestPrefs { uint8_t agc_reset_interval = 0; } p;
-  savemesh::applyDefaults(p);
+TEST(RepeaterPrefsPolicy, FreshDefaultsUseCr5AndUniversal500SecondAgcReset) {
+  TestPrefs p{};
+  savemesh::applyDefaults(p);   // deliberately independent of the configured radio family
+  EXPECT_EQ(savemesh::DEFAULT_LORA_CR, 5);
   EXPECT_EQ(p.path_hash_mode, 1);
   EXPECT_EQ(p.multi_acks, 1);
   EXPECT_EQ(p.loop_detect, 1);
@@ -210,6 +222,21 @@ TEST(RepeaterPrefsPolicy, DefaultsAreStoredAsDocumentedAndNeedNoRepair) {
   EXPECT_EQ(p.flood_advert_interval, 49);
   EXPECT_EQ(p.agc_reset_interval * 4, 500);
   EXPECT_FALSE(savemesh::repair(p));
+}
+
+TEST(RepeaterPrefsPolicy, PowersavingDefaultsOnOnlyForNrf52) {
+  EXPECT_TRUE(savemesh::powersavingDefault(true));
+  EXPECT_FALSE(savemesh::powersavingDefault(false));
+}
+
+TEST(RepeaterPrefsPolicy, RepairPreservesSavedAgcAndPowersavingValues) {
+  for (uint16_t value = 0; value <= UINT8_MAX; value++) {
+    TestPrefs p{1, 1, 1, 0, 49, (uint8_t)value, (uint8_t)(value & 1)};
+    uint8_t saved_powersaving = p.powersaving_enabled;
+    EXPECT_FALSE(savemesh::repair(p));
+    EXPECT_EQ(p.agc_reset_interval, value);
+    EXPECT_EQ(p.powersaving_enabled, saved_powersaving);
+  }
 }
 
 static Packet publicPacket(const uint8_t* bytes, size_t len, uint8_t type = PAYLOAD_TYPE_GRP_TXT) {
