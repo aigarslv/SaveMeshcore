@@ -66,7 +66,7 @@ class AgcRadio : public mesh::Radio {
 public:
   bool startSendRaw(const uint8_t*, uint16_t) override { return true; }
   bool isSendComplete() override { return send_complete; }
-  bool resetAGC() override { agc_resets++; return true; }
+  void resetAGC() override { agc_resets++; }
 
   bool send_complete = true;
   int agc_resets = 0;
