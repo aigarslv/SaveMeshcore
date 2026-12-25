@@ -2,6 +2,7 @@
 
 #include <stddef.h>
 #include <stdint.h>
+#include <stdio.h>
 #include <string.h>
 
 // Mock Stream class for native testing
@@ -33,14 +34,15 @@ public:
         return write((const uint8_t *) buffer, size);
     }
 
-    virtual size_t print(unsigned char b, int r = DEC) { return 0; }
-    virtual size_t print(int v, int r = DEC) { return 0; }
-    virtual size_t print(unsigned int v, int r = DEC) { return 0; }
-    virtual size_t print(long v, int r = DEC) { return 0; }
-    virtual size_t print(unsigned long v, int r = DEC) { return 0; }
-    virtual size_t print(long long v, int r = DEC) { return 0; }
-    virtual size_t print(unsigned long long v, int r = DEC) { return 0; }
-    virtual size_t print(double v, int p = 2) { return 0; }
+    // Prints what Arduino prints. The base (r) is ignored: tests use base 10 only.
+    virtual size_t print(unsigned char b, int r = DEC) { return printf("%u", (unsigned)b); }
+    virtual size_t print(int v, int r = DEC) { return printf("%d", v); }
+    virtual size_t print(unsigned int v, int r = DEC) { return printf("%u", v); }
+    virtual size_t print(long v, int r = DEC) { return printf("%ld", v); }
+    virtual size_t print(unsigned long v, int r = DEC) { return printf("%lu", v); }
+    virtual size_t print(long long v, int r = DEC) { return printf("%lld", v); }
+    virtual size_t print(unsigned long long v, int r = DEC) { return printf("%llu", v); }
+    virtual size_t print(double v, int p = 2) { return printf("%.*f", p, v); }
 
     size_t print(char c) { return write(c); }
     size_t print(const char* str) { return write(str); }
@@ -48,6 +50,14 @@ public:
     //size_t println(void)  { return 0; }
     
     virtual void flush() { /* Empty implementation for backward compatibility */ }    
+
+    template<class... Args>
+    size_t printf(const char* format, Args... args)
+    {
+        char text[352];   // the longest double with a few decimals fits
+        snprintf(text, sizeof(text), format, args...);
+        return write(text);
+    }
 };
 
 class Stream: public Print
