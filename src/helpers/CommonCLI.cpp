@@ -561,9 +561,12 @@ void CommonCLI::handleSetCmd(uint32_t sender_timestamp, char* command, char* rep
     if (success && mesh::LocalIdentity::validatePrivateKey(prv_key)) {
       mesh::LocalIdentity new_id;
       new_id.readFrom(prv_key, PRV_KEY_SIZE);
-      _callbacks->saveIdentity(new_id);
-      strcpy(reply, "OK, reboot to apply! New pubkey: ");
-      mesh::Utils::toHex(&reply[33], new_id.pub_key, PUB_KEY_SIZE);
+      if (_callbacks->trySaveIdentity(new_id)) {
+        strcpy(reply, "OK, reboot to apply! New pubkey: ");
+        mesh::Utils::toHex(&reply[33], new_id.pub_key, PUB_KEY_SIZE);
+      } else {
+        strcpy(reply, "Error: could not save, the old key is kept");
+      }
     } else {
       strcpy(reply, "Error, bad key");
     }
