@@ -145,6 +145,7 @@ void Dispatcher::loop() {
         && now - last_rx_good_time < (unsigned long)agc_reset_interval;
     bool forced = last_agc_reset_time == 0
         || now - last_agc_reset_time >= AGC_FORCED_RESET_MILLIS;
+    bool attempted = false;
     bool success = false;
     if (_mgr->getOutboundTotal() > 0) {
       MESH_DEBUG_PRINTLN("%s Dispatcher::loop(): AGC reset skipped, tx queued", getLogDateTime());
@@ -153,6 +154,7 @@ void Dispatcher::loop() {
                          getLogDateTime(), now - last_rx_good_time);
     } else {
       MESH_DEBUG_PRINTLN("%s Dispatcher::loop(): AGC reset", getLogDateTime());
+      attempted = true;
       success = agc_retry::completed(_radio->resetAGC());
       if (success) {
         last_agc_reset_time = now ? now : 1;
@@ -162,8 +164,10 @@ void Dispatcher::loop() {
       }
     }
 
-    agc_reset_retry_pending = agc_retry::pendingAfter(success);
-    next_agc_reset_time = futureMillis(agc_retry::nextDelay(success, agc_reset_interval));
+    agc_reset_retry_pending = agc_retry::pendingAfter(
+        agc_reset_retry_pending, attempted, success);
+    next_agc_reset_time = futureMillis(
+        agc_retry::nextDelay(agc_reset_retry_pending, agc_reset_interval));
   }
 
   // check inbound (delayed) queue
