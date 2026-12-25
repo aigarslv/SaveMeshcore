@@ -23,10 +23,11 @@ protected:
   uint8_t _preamble_sf;
 
   void idle();
-  void startRecv();
+  void startRecv(bool preserve_interrupt = false);
   float packetScoreInt(float snr, int sf, int packet_len);
   virtual bool isReceivingPacket() =0;
   virtual bool lastRxHadCRC() { return true; }
+  virtual bool shouldApplyAgcLockupPatch() const { return false; }
   virtual void doResetAGC();
 
 public:
@@ -42,6 +43,9 @@ public:
   bool startSendRaw(const uint8_t* bytes, int len) override;
   bool isSendComplete() override;
   void onSendFinished() override;
+  bool tryBeginMaintenance() override;
+  void endMaintenancePreservingRx() override;
+  void endMaintenanceDiscardingRx() override;
   bool isInRecvMode() const override;
   bool isChannelActive();
 
