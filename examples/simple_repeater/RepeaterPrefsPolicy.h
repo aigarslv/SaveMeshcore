@@ -12,7 +12,14 @@ constexpr uint8_t MAX_LOOP_DETECT = 3;           // strict
 constexpr uint8_t REQUIRED_ADVERT_INTERVAL = 0;  // disable zero-hop adverts
 constexpr uint8_t MIN_FLOOD_ADVERT_INTERVAL = 47;
 constexpr uint8_t MAX_FLOOD_ADVERT_INTERVAL = 168;
+constexpr uint8_t DEFAULT_FLOOD_ADVERT_INTERVAL = 49;   // hours
+constexpr uint16_t DEFAULT_AGC_RESET_SECS = 500;        // stored in units of 4 seconds
+constexpr uint8_t DEFAULT_LORA_CR = 8;
 constexpr int RX_BOOSTED_GAIN_UNSET = -1;
+
+inline bool powersavingDefault(bool is_nrf52_or_esp32, bool bridge_build) {
+  return is_nrf52_or_esp32 && !bridge_build;
+}
 
 inline bool rxBoostedGainDefault(int sx126x_default, int rx_default,
                                  bool is_sx1262_or_sx1268) {
@@ -35,6 +42,17 @@ inline bool isAdvertIntervalAllowed(uint16_t value) {
 
 inline bool isFloodAdvertIntervalAllowed(uint16_t value) {
   return value == 0 || (value >= MIN_FLOOD_ADVERT_INTERVAL && value <= MAX_FLOOD_ADVERT_INTERVAL);
+}
+
+// Defaults for a fresh install, set before the saved settings are loaded.
+template<typename Prefs>
+void applyDefaults(Prefs& prefs) {
+  prefs.path_hash_mode = MIN_PATH_HASH_MODE;
+  prefs.multi_acks = REQUIRED_MULTI_ACKS;
+  prefs.loop_detect = MIN_LOOP_DETECT;
+  prefs.advert_interval = REQUIRED_ADVERT_INTERVAL;
+  prefs.flood_advert_interval = DEFAULT_FLOOD_ADVERT_INTERVAL;
+  prefs.agc_reset_interval = DEFAULT_AGC_RESET_SECS / 4;
 }
 
 template<typename Prefs>
