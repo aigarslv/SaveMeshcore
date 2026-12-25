@@ -164,6 +164,8 @@ When a filesystem cannot rename over an existing file, the previous settings are
 
 Settings stored in `/prefs.json`, such as `flood.max.advert 3`, are official MeshCore settings and stay as they are after moving to official firmware.
 
+SaveMeshcore also carries some fixes that MeshCore may ship later. [Patches that may also arrive with MeshCore](docs/upstream-patches.md) lists them and explains how each one is removed at the next sync. Merge pull requests with "Create a merge commit", never squash or rebase.
+
 The upstream sync workflow checks each new release for upstream implementations of the `filter 1byte`, `filter data` or `filter public` settings or commands. It also stops if upstream assigns one of the reserved payload IDs `0x0C`-`0x0E`, because SaveMeshcore currently blocks those IDs. Either condition requires manual review before updating, preventing the fork from silently combining incompatible behavior. You can then review the official implementation and move to clean upstream firmware without erasing the device.
 
 ## Credits

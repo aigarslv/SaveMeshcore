@@ -1,0 +1,23 @@
+# SaveMeshcore patches that may also arrive with a MeshCore release.
+# Used by bin/upstream-patches.sh and the "Sync upstream repeater release" workflow.
+# Explained in docs/upstream-patches.md
+#
+# Fields, separated by "|":
+#   name | our PR | our commits, newest first | the same commits upstream, or - |
+#   upstream issue or PR numbers, or - | file::regex that hints at another version upstream, or - | what it does
+#   (a regex starting with "!" hints when it no longer matches)
+radio-maintenance|39|23247814cdd42a30fe9097c0775f4d5c22f48bdc|-|#2062|src/helpers/radiolib/RadioLibWrappers.cpp::checkIrq\(RADIOLIB_IRQ_RX_DONE|Catch missed radio interrupts, restart a stopped receiver
+safe-agc-reset|38|2c0da786039f8fcea0d483121294f3c510f5dde5|9ee85ef612213898bc5d82523d9e8e262150db39 d04abc53749a7f32d7f9136915aed47b5ceb8811|#3749 #4068|-|AGC reset checks wake-up and waits for calibration
+quiet-agc-reset|38|086239600fc23eb8b2c86c7fe03763606b4e3c7e|92e5194d1bb8c13223601d9d0bf023136ebfd192|#3752|-|AGC reset only on a quiet channel
+agc-bit-sx1268|37|a4504f4b6ce0265ada29839788b67ee55b7d8fd1|-|-|src/helpers/radiolib/CustomSX1268.h::LockupFix|0x8B5 receiver fix on SX1268 and LLCC68
+rak4631-leds|37|95bd3e3173865e6d4b251467690057c9e12e532a|4403fa5978ed98f8d295b42f359ec98edb96cc50|#4130|-|RAK4631 LEDs off after shutdown
+gat562-power|37|3652aa5f75ee19bba9e9dbe3c0e3f9284d25ff4b 70bf0d3f798a9c70b895bb4b72016c6b0c32895d|8e48a5949e8a0454a9617f680eb875a3cfb95ea8 075c922c736427054d9d4efc86a32d64263994c4|#4163|-|GAT562 30S GPS and radio power
+retune|37|31f5d745f5dc0fe56bd9913efdc3568e7bce00cd 957371232ac91235423e5419a6ec5ab21f2df6cb|53f604910398d63eab671a800218588e5e392211 fd138227de4c1a1362dd87d89c7e75c6f71f0c3e|#4037|-|Restart receive after a radio setting change
+nrf52-clock|37|9fd3afbaedc5f98e867cde4f8e291b3e15d74b3e|1563e72a2def0405201e98e471b4e1d740ba9f6f|#3595 #3565|-|nRF52 clock no longer jumps 28 h
+airtime-refill|37|d0ff16af55776f32679f392a19c323080610de62|02099f855222fc1dcc0275c1e2af43577d3e4d50|#3990|-|Transmit airtime budget refills fully
+agc-bit-sx1262|37|a3372b28d5b37b625e8ce2a110d3bd880e3e3bab|5c2e3c099adf317623be5e7b07424e1a2281c295|#3824|-|0x8B5 receiver fix on SX1262
+nrf52-watchdog|37|84170f5b65f031d3d74ac03cf610a73c9603af03 7fdde1e75d2f10b2bd39069e1cf1c6fe9c2b1667 00b26934a836aa4a9a8088c67c129e7f52389cc9 c0100bb3ae5ba9caea7d1e1ce36f082acf8ae25a|6c4ce0eb50056d2092f5580c80126350b04f7118 a90399f7623a20da93766dd4bb55e33ebb6eaab8 2dbe0561fa305c607102e9734b147f19382c07e2 b8b0b324d71e8c1f6701118ee15a32e4b3252834|#4033 #4049|-|nRF52 30 s watchdog, larger nRF52 serial buffer
+rtc-reads|35|0ee5fc6cdfc7093f55ab9450e4b261cb2399bbd6|-|#4165|examples/simple_repeater/MyMesh.cpp::!last_read_time \+ SENSOR_READ_INTERVAL_SECS|Read the RTC once a minute
+esp32-sleep|36|05334182498f91342503a52297834ce9fb2ff44b|-|-|examples/simple_repeater/main.cpp::!millisHasNowPassed\(POWERSAVING_FIRSTSLEEP_SECS|ESP32 powersaving keeps working after 24.9 days
+sensecap-boot-lock|40|307cd4833cbc097813294ab92ee8d62c9177f1cd 488b861ac5980edd5ec1facc1ab55e4366fcccba|c7b6e69a8a4d19bbf24836a226004f04758b174e 392d3eb095c4704ea4a4ef86dc1fc5fe685c9217|#4004 #4071|variants/sensecap_solar/platformio.ini::NRF52_POWER_MANAGEMENT|SenseCAP Solar low-voltage boot lock
+cryptocell-sleep|41|43036b697d4ab05838537d064888d2cb19da379f|-|-|src/helpers/NRF52Board.cpp::ClearPendingIRQ\(CRYPTOCELL|nRF52 clears the CryptoCell interrupt before sleep
