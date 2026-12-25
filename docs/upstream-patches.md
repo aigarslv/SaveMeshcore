@@ -71,6 +71,7 @@ The check uses safe commit mappings, review-only commit mappings, issue and pull
 | `request-length` | #50 | auto | Check request length. | only here |
 | `ack-length` | #51 | auto | Check ACK length. | only here |
 | `safe-identity-save` | #51 | auto | Verified, power-safe saving of the node identity, and a CLI error when `set prv.key` cannot save. | PR 3763 is open and covers more files; review another implementation |
+| `path-length` | #53 | auto | Reject a PATH packet whose path and extra type byte do not fit in the decrypted data, so no old stack bytes are stored or sent. | only here; upstream `main` and `dev` still read it unchecked |
 
 The `agc-reset-result` search hint matches the final `AGCResetResult::SUCCEEDED` branch in `src/Dispatcher.cpp`; it does not use the obsolete over-escaped `if (_radio->resetAGC())` expression.
 
