@@ -122,7 +122,7 @@ jobs:
           - ThinkNode_M8_repeater
           - RAK_4631_repeater
           - PicoW_repeater
-          - wio-e5-mini_repeater
+          - wio-e5_repeater
     steps:
       - name: Check out base commit without write credentials
         uses: actions/checkout@v6
