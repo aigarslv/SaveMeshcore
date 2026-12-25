@@ -3,7 +3,6 @@
 #include "CustomLLCC68.h"
 #include "RadioLibWrappers.h"
 #include "SX126xResetPolicy.h"
-#include "SX126xRxCheck.h"
 
 class CustomLLCC68Wrapper : public RadioLibWrapper {
 public:
@@ -30,7 +29,6 @@ public:
   bool isReceivingPacket() override { 
     return ((CustomLLCC68 *)_radio)->isReceiving();
   }
-  bool isRxStopped() override { return sx126xRxStopped((SX126x *)_radio); }
   float getCurrentRSSI() override {
     return ((CustomLLCC68 *)_radio)->getRSSI(false);
   }

@@ -3,7 +3,6 @@
 #include "CustomSX1268.h"
 #include "RadioLibWrappers.h"
 #include "SX126xResetPolicy.h"
-#include "SX126xRxCheck.h"
 
 #ifndef USE_SX1268
 #define USE_SX1268
@@ -33,7 +32,6 @@ public:
   bool isReceivingPacket() override { 
     return ((CustomSX1268 *)_radio)->isReceiving();
   }
-  bool isRxStopped() override { return sx126xRxStopped((SX126x *)_radio); }
   float getCurrentRSSI() override {
     return ((CustomSX1268 *)_radio)->getRSSI(false);
   }

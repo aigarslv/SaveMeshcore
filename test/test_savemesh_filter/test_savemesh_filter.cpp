@@ -3,7 +3,6 @@
 #include "ForwardFilter.h"
 #include "RepeaterPrefsPolicy.h"
 #include "helpers/radiolib/RadioStatePolicy.h"
-#include "helpers/radiolib/ReceiverRecoveryPolicy.h"
 #include "ChannelMatch.h"
 #include "CliParse.h"
 
@@ -62,13 +61,6 @@ TEST(RadioMaintenancePolicy, ResumesOnlyWithoutPendingInterrupt) {
                                              radio_state::INT_READY);
   EXPECT_FALSE(radio_state::shouldResumeReceive(finished));
   EXPECT_EQ(radio_state::receiveStarted(finished), radio_state::INT_READY);
-}
-
-TEST(ReceiverRecoveryPolicy, RequiresTwoStoppedModeReads) {
-  EXPECT_FALSE(radio_recovery::stoppedReceiverConfirmed(false, false));
-  EXPECT_FALSE(radio_recovery::stoppedReceiverConfirmed(false, true));
-  EXPECT_FALSE(radio_recovery::stoppedReceiverConfirmed(true, false));
-  EXPECT_TRUE(radio_recovery::stoppedReceiverConfirmed(true, true));
 }
 
 static Packet packet(uint8_t route, uint8_t type, uint8_t hash_size = 1, uint8_t hops = 0) {
