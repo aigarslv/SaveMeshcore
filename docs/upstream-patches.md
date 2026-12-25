@@ -57,7 +57,7 @@ The check uses safe commit mappings, review-only commit mappings, issue and pull
 | `airtime-refill` | #37 | manual | Fractional airtime-budget refill. Its exact revert applies but recreates trailing whitespace, so it fails the required staged-diff check. | upstream commit is review-only until manually cleaned |
 | `agc-bit-sx1262` | #37 | auto | Final SX1262 0x8B5 implementation (`4fd1e7c8`). | earlier SX1262 version on `dev`; review-only mapping |
 | `agc-bit-sx1268-llcc68` | #37 | auto | 0x8B5 support for SX1268 and LLCC68 (`8096cb75`). | only here; related to issue/PR 3824 |
-| `nrf52-watchdog` | #37 | auto | nRF52 30 s watchdog and larger serial buffer. | safely mapped upstream |
+| `nrf52-watchdog` | #37 | auto | nRF52 90 s watchdog and larger serial buffer. | safely mapped upstream |
 | `acl-telemetry-bloom` | #35 | manual | The final ACL-write, telemetry-read/expiry, and Bloom-allocation behavior (`a8b66ff1` through `d3f1543d`). The foundation commit mixes ACL and telemetry, and the combined timer merge shares `MyMesh.cpp`. | issue 4165 covers the RTC portion; the rest are SaveMeshcore choices |
 | `esp32-sleep` | #36 | auto | ESP32 powersaving after 24.9 days. | only here |
 | `sensecap-boot-lock` | #40 | auto | SenseCAP Solar power management, low-voltage boot lock, and radio shutdown. | safely mapped upstream from PR 4004 |
