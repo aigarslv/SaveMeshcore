@@ -54,6 +54,10 @@ bool CommonRadioPrefs::handleCommand(const char* command, uint32_t sender_timest
   }
   if (memcmp(command, "set radio ", 10) == 0) {
     char tmp[132];
+    if (strlen(&command[10]) >= sizeof(tmp)) {
+      strcpy(reply, "Error, line too long");
+      return true;
+    }
     strcpy(tmp, &command[10]);
     const char *parts[4];
     int num = mesh::Utils::parseTextParts(tmp, parts, 4);

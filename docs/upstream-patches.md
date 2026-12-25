@@ -65,6 +65,10 @@ The check uses safe commit mappings, review-only commit mappings, issue and pull
 | `safe-node-prefs` | #49 | auto | Verified, power-safe saving of `/prefs.json`, a CLI error and an undone command when a save fails, no automatic saves after a failed read, and no write when nothing changed. | PR 3763 is open and covers more files; review another implementation |
 | `timed-work-sleep` | #49 | auto | Stay awake for a tempradio change or a delayed received packet that is due within one sleep period. | only here |
 | `rxgain-save` | #49 | auto | Save `radio.rxgain` only when the radio accepts it. | only here |
+| `tempradio-limit` | #50 | auto | Reject `tempradio` times above 35791 minutes, which the timer cannot hold. | only here |
+| `cli-line-length` | #50 | auto | Reject `tempradio`, `sensor set`, `set radio` and `set extra.sf` lines that are too long to parse. | only here |
+| `telemetry-delta-check` | #50 | auto | Check a telemetry subscription's delta list before storing any part of the subscription. | only here |
+| `request-length` | #50 | auto | Check request length. | only here |
 
 The `agc-reset-result` search hint matches the final `AGCResetResult::SUCCEEDED` branch in `src/Dispatcher.cpp`; it does not use the obsolete over-escaped `if (_radio->resetAGC())` expression.
 
