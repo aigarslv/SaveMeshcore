@@ -1,9 +1,8 @@
 #pragma once
 
 #include "CustomLLCC68.h"
-#include "SX126xSafeResetAGC.h"
 #include "RadioLibWrappers.h"
-#include "SX126xRxCheck.h"
+#include "SX126xSafeResetAGC.h"
 
 class CustomLLCC68Wrapper : public RadioLibWrapper {
 public:
@@ -30,12 +29,12 @@ public:
   bool isReceivingPacket() override { 
     return ((CustomLLCC68 *)_radio)->isReceiving();
   }
-  bool isRxStopped() override { return sx126xRxStopped((SX126x *)_radio); }
   float getCurrentRSSI() override {
     return ((CustomLLCC68 *)_radio)->getRSSI(false);
   }
   float getLastRSSI() const override { return ((CustomLLCC68 *)_radio)->getRSSI(); }
   float getLastSNR() const override { return ((CustomLLCC68 *)_radio)->getSNR(); }
+
   float packetScore(float snr, int packet_len) override {
     int sf = ((CustomLLCC68 *)_radio)->spreadingFactor;
     return packetScoreInt(snr, sf, packet_len);
@@ -43,12 +42,13 @@ public:
   uint8_t getSpreadingFactor() const override { return ((CustomLLCC68 *)_radio)->spreadingFactor; }
 
   bool doResetAGC() override {
-    return sx126xSafeResetAGC((SX126x *)_radio, getRxBoostedGainMode(), false);
+    return sx126xSafeResetAGC((SX126x *)_radio, requestedRxBoostedGainMode(), true);
   }
 
   bool supportsRxBoostedGain() const override { return true; }
   bool setRxBoostedGainMode(bool en) override {
-    return ((CustomLLCC68 *)_radio)->setRxBoostedGainMode(en) == RADIOLIB_ERR_NONE;
+    bool success = ((CustomLLCC68 *)_radio)->setRxBoostedGainMode(en) == RADIOLIB_ERR_NONE;
+    return rememberRxBoostedGainMode(en, success);
   }
   bool getRxBoostedGainMode() const override {
     return ((CustomLLCC68 *)_radio)->getRxBoostedGainMode();

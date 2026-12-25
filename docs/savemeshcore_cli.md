@@ -52,13 +52,13 @@ These apply to fresh installs. A node that already has saved settings keeps them
 | `radio` | `869.618,62.5,8,8` | `869.618,62.5,8,5` |
 | `agc.reset.interval` | `500` | `0` (off) |
 | `flood.advert.interval` | `49` | `47` |
-| `powersaving` | `on` on nRF52; `off` elsewhere, including ESP32 | `off` |
+| `powersaving` | `on` on nRF52 and ESP32 without a bridge; `off` on bridge and other builds | `off` |
 
-The fresh radio preset is equivalent to `set radio 869.618,62.5,8,8`. Loading saved node settings happens after these defaults are initialized, so an existing radio preset wins.
+The fresh radio preset is equivalent to `set radio 869.618,62.5,8,8`. Loading saved node settings happens after these defaults are initialized, so an existing radio preset wins. Coding rate 8 adds more error correction than 5 and makes packets longer on air.
 
 ## AGC reset
 
-`agc.reset.interval` is `500` seconds by default (stock MeshCore: `0`, off). Change it with `set agc.reset.interval <value>`; `0` turns it off. SaveMeshcore resets the radio's gain control only while the channel is quiet. The reset is skipped if a packet was received within the last interval or a packet is waiting to be sent. On a busy channel it still runs about once every 24 hours.
+`agc.reset.interval` is `500` seconds by default on every radio family (stock MeshCore: `0`, off). Change it with `set agc.reset.interval <value>`; `0` turns it off. SaveMeshcore first waits for a quiet channel and no queued transmit. A reset deferred by traffic, active radio work, or a radio error retries after about 5 seconds. While that retry is pending, recent reception no longer suppresses it, but active RX/TX and queued transmits still defer it. A successful reset returns to the configured interval.
 
 ## Packet filters
 

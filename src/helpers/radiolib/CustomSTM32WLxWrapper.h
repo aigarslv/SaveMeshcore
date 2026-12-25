@@ -1,9 +1,8 @@
 #pragma once
 
 #include "CustomSTM32WLx.h"
-#include "SX126xSafeResetAGC.h"
 #include "RadioLibWrappers.h"
-#include "SX126xRxCheck.h"
+#include "SX126xSafeResetAGC.h"
 #include <math.h>
 
 class CustomSTM32WLxWrapper : public RadioLibWrapper {
@@ -30,12 +29,12 @@ public:
   bool isReceivingPacket() override { 
     return ((CustomSTM32WLx *)_radio)->isReceiving();
   }
-  bool isRxStopped() override { return sx126xRxStopped((SX126x *)_radio); }
   float getCurrentRSSI() override {
     return ((CustomSTM32WLx *)_radio)->getRSSI(false);
   }
   float getLastRSSI() const override { return ((CustomSTM32WLx *)_radio)->getRSSI(); }
   float getLastSNR() const override { return ((CustomSTM32WLx *)_radio)->getSNR(); }
+
   float packetScore(float snr, int packet_len) override {
     int sf = ((CustomSTM32WLx *)_radio)->spreadingFactor;
     return packetScoreInt(snr, sf, packet_len);

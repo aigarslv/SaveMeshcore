@@ -1,9 +1,8 @@
 #pragma once
 
 #include "CustomSX1262.h"
-#include "SX126xSafeResetAGC.h"
 #include "RadioLibWrappers.h"
-#include "SX126xRxCheck.h"
+#include "SX126xSafeResetAGC.h"
 
 #ifndef USE_SX1262
 #define USE_SX1262
@@ -33,12 +32,12 @@ public:
   bool isReceivingPacket() override { 
     return ((CustomSX1262 *)_radio)->isReceiving();
   }
-  bool isRxStopped() override { return sx126xRxStopped((SX126x *)_radio); }
   float getCurrentRSSI() override {
     return ((CustomSX1262 *)_radio)->getRSSI(false);
   }
   float getLastRSSI() const override { return ((CustomSX1262 *)_radio)->getRSSI(); }
   float getLastSNR() const override { return ((CustomSX1262 *)_radio)->getSNR(); }
+
   float packetScore(float snr, int packet_len) override {
     int sf = ((CustomSX1262 *)_radio)->spreadingFactor;
     return packetScoreInt(snr, sf, packet_len);
@@ -50,13 +49,14 @@ public:
 
   bool supportsRxBoostedGain() const override { return true; }
   bool setRxBoostedGainMode(bool en) override {
-    return ((CustomSX1262 *)_radio)->setRxBoostedGainMode(en) == RADIOLIB_ERR_NONE;
+    bool success = ((CustomSX1262 *)_radio)->setRxBoostedGainMode(en) == RADIOLIB_ERR_NONE;
+    return rememberRxBoostedGainMode(en, success);
   }
   bool getRxBoostedGainMode() const override {
     return ((CustomSX1262 *)_radio)->getRxBoostedGainMode();
   }
 
   bool doResetAGC() override {
-    return sx126xSafeResetAGC((SX126x *)_radio, getRxBoostedGainMode(), true);
+    return sx126xSafeResetAGC((SX126x *)_radio, requestedRxBoostedGainMode(), true);
   }
 };

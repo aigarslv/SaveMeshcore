@@ -614,11 +614,11 @@ bool MyMesh::allowPacketForward(const mesh::Packet *packet) {
     if (packet->payload_len < PUB_KEY_SIZE + 4 + SIGNATURE_SIZE) return false;
     if (_filter_prefs.advert_hours == 0 || !_advert_bloom.active()) return true;   // interval off or no table
     return _advert_bloom.admit(packet->payload, self_id.pub_key,
-                               _filter_prefs.advert_hours, millis());
+                               _filter_prefs.advert_hours, filterMillis());
   }
   static_assert(PAYLOAD_TYPE_REQ == 0 && PAYLOAD_TYPE_ANON_REQ == 7,
                 "Review request flow identifiers");
-  return _request_flow.allow(packet, _filter_prefs.flow, millis());
+  return _request_flow.allow(packet, _filter_prefs.flow, filterMillis());
 }
 
 const char *MyMesh::getLogDateTime() {
@@ -1084,11 +1084,17 @@ MyMesh::MyMesh(mesh::MainBoard &board, mesh::Radio &radio, mesh::MillisecondCloc
   _prefs.interference_threshold = 0; // disabled
   _prefs.cad_enabled = 0;            // hardware CAD before TX (off by default; 'set cad on')
   _prefs.loop_detect = LOOP_DETECT_MINIMAL;
-#if defined(NRF52_PLATFORM)
-  _prefs.powersaving_enabled = savemesh::powersavingDefault(true);
+#if defined(NRF52_PLATFORM) || defined(ESP32)
+  constexpr bool powersaving_family = true;
 #else
-  _prefs.powersaving_enabled = savemesh::powersavingDefault(false);
+  constexpr bool powersaving_family = false;
 #endif
+#if defined(WITH_BRIDGE)
+  constexpr bool bridge_build = true;
+#else
+  constexpr bool bridge_build = false;
+#endif
+  _prefs.powersaving_enabled = savemesh::powersavingDefault(powersaving_family, bridge_build);
   savemesh::applyDefaults(_prefs);   // a saved setting wins over all of these
 
   // bridge defaults
@@ -1133,7 +1139,7 @@ void MyMesh::begin(FILESYSTEM *fs) {
   repairRepeaterPrefs();
   _filter_prefs.begin(_fs);
   applyLedMode();
-  if (_filter_prefs.advert_hours != 0 && !_advert_bloom.allocate(millis())) {
+  if (_filter_prefs.advert_hours != 0 && !_advert_bloom.allocate(filterMillis())) {
     MESH_DEBUG_PRINTLN("filter advert: no memory for the advert table, interval disabled");
   }
   _filter_prefs.applyFloodMaxAdvert(_fs, _prefs.flood_max_advert,
@@ -1648,6 +1654,14 @@ void MyMesh::handleCommand(uint32_t sender_timestamp, char *command, char *reply
   }
 }
 
+unsigned long MyMesh::filterMillis() {
+#if defined(NRF52_PLATFORM)
+  return _ms->getMillis();
+#else
+  return millis();
+#endif
+}
+
 // Writes "off", "<N>h" (fmt "%uh") or "<N>" (fmt "%u"), plus " (reboot)" when a
 // non-zero value is saved but the table is not allocated yet.
 void MyMesh::formatAdvertSetting(char* out, size_t size, const char* fmt) const {
@@ -1660,9 +1674,9 @@ void MyMesh::formatAdvertSetting(char* out, size_t size, const char* fmt) const 
 }
 
 void MyMesh::loop() {
-  if (_advert_bloom.active()) _advert_bloom.tick(millis());
+  if (_advert_bloom.active()) _advert_bloom.tick(filterMillis());
   if (millisHasNowPassed(_next_flow_expire)) {   // hourly housekeeping, no airtime
-    _request_flow.expire(millis());
+    _request_flow.expire(filterMillis());
     _next_flow_expire = futureMillis(60UL * 60 * 1000);
   }
 #ifdef WITH_BRIDGE
@@ -1688,14 +1702,14 @@ void MyMesh::loop() {
   if (set_radio_at && millisHasNowPassed(set_radio_at) && _radio->tryBeginMaintenance()) {
     // Keep an expired timer pending until the wrapper reserves a quiet radio.
     radio_driver.setParams(pending_freq, pending_bw, pending_sf, pending_cr);
-    _radio->endMaintenance();
+    _radio->endMaintenancePreservingRx();
     set_radio_at = 0;
     MESH_DEBUG_PRINTLN("Temp radio params");
   }
 
   if (revert_radio_at && millisHasNowPassed(revert_radio_at) && _radio->tryBeginMaintenance()) {
     radio_driver.setParams(_prefs.freq, _prefs.bw, _prefs.sf, _prefs.cr);
-    _radio->endMaintenance();
+    _radio->endMaintenancePreservingRx();
     revert_radio_at = 0;
     MESH_DEBUG_PRINTLN("Radio params restored");
   }

@@ -2,6 +2,7 @@
 
 #include <Mesh.h>
 #include <Arduino.h>
+#include "MonotonicCounter.h"
 
 /**
  * Monotonic elapsed-time accumulator that is wrap-safe on every platform.
@@ -14,39 +15,28 @@
  * Measuring in raw ticks, which really do wrap at 2^32, is exact.
  */
 class MonotonicMillis {
-  uint64_t _total;   // ticks on nRF52, milliseconds elsewhere
+  MonotonicCounter _elapsed;
+
+  static uint32_t currentTick() {
 #if defined(NRF52_PLATFORM)
-  uint32_t _prev;
+    return xTaskGetTickCount();
 #else
-  unsigned long _prev;
+    return millis();
 #endif
+  }
+
 public:
-  MonotonicMillis() { reset(); }
+  MonotonicMillis() : _elapsed(currentTick()) { }
 
-  void reset() {
-    _total = 0;
-#if defined(NRF52_PLATFORM)
-    _prev = xTaskGetTickCount();
-#else
-    _prev = millis();
-#endif
-  }
+  void reset() { _elapsed.reset(currentTick()); }
 
-  void update() {
-#if defined(NRF52_PLATFORM)
-    uint32_t now = xTaskGetTickCount();
-#else
-    uint32_t now = millis();
-#endif
-    _total += (uint32_t)(now - _prev);   // both counters wrap at exactly 2^32
-    _prev = now;
-  }
+  void update() { _elapsed.update(currentTick()); }
 
   uint64_t getMillis() const {
 #if defined(NRF52_PLATFORM)
-    return (_total * 1000) / configTICK_RATE_HZ;
+    return _elapsed.getMillis(configTICK_RATE_HZ);
 #else
-    return _total;
+    return _elapsed.getTicks();
 #endif
   }
 };
@@ -63,8 +53,18 @@ public:
 };
 
 class ArduinoMillis : public mesh::MillisecondClock {
+#if defined(NRF52_PLATFORM)
+  MonotonicMillis elapsed;
+#endif
 public:
-  unsigned long getMillis() override { return millis(); }
+  unsigned long getMillis() override {
+#if defined(NRF52_PLATFORM)
+    elapsed.update();
+    return (unsigned long)elapsed.getMillis();
+#else
+    return millis();
+#endif
+  }
 };
 
 class StdRNG : public mesh::RNG {

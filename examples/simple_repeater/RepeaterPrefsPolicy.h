@@ -16,8 +16,8 @@ constexpr uint8_t DEFAULT_FLOOD_ADVERT_INTERVAL = 49;   // hours
 constexpr uint16_t DEFAULT_AGC_RESET_SECS = 500;        // stored in units of 4 seconds
 constexpr uint8_t DEFAULT_LORA_CR = 8;
 
-inline bool powersavingDefault(bool is_nrf52) {
-  return is_nrf52;
+inline bool powersavingDefault(bool is_nrf52_or_esp32, bool bridge_build) {
+  return is_nrf52_or_esp32 && !bridge_build;
 }
 
 inline bool isPathHashModeAllowed(uint16_t value) {

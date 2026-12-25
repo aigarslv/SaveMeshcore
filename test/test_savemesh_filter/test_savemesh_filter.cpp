@@ -30,9 +30,10 @@ TEST(RadioMaintenancePolicy, PreservesInterruptWhenCancellingOrFinishing) {
   EXPECT_EQ(radio_state::cancelMaintenance(radio_state::MAINTENANCE | radio_state::INT_READY,
                                            radio_state::RX),
             radio_state::RX | radio_state::INT_READY);
-  EXPECT_EQ(radio_state::finishMaintenance(radio_state::MAINTENANCE), radio_state::IDLE);
-  EXPECT_EQ(radio_state::finishMaintenance(radio_state::MAINTENANCE | radio_state::INT_READY),
-            radio_state::INT_READY);
+  EXPECT_EQ(radio_state::finishMaintenancePreservingRx(radio_state::MAINTENANCE), radio_state::IDLE);
+  EXPECT_EQ(
+      radio_state::finishMaintenancePreservingRx(radio_state::MAINTENANCE | radio_state::INT_READY),
+      radio_state::INT_READY);
 }
 
 TEST(ReceiverRecoveryPolicy, RequiresTwoStoppedModeReads) {
@@ -55,12 +56,12 @@ TEST(RadioMaintenancePolicy, CancelsForSoftwareOrHardwareReceiveState) {
 }
 
 TEST(RadioMaintenancePolicy, ResumesOnlyWithoutPendingInterrupt) {
-  uint8_t finished = radio_state::finishMaintenance(radio_state::MAINTENANCE);
+  uint8_t finished = radio_state::finishMaintenancePreservingRx(radio_state::MAINTENANCE);
   EXPECT_TRUE(radio_state::shouldResumeReceive(finished));
   EXPECT_EQ(radio_state::receiveStarted(finished), radio_state::RX);
 
-  finished = radio_state::finishMaintenance(radio_state::MAINTENANCE |
-                                             radio_state::INT_READY);
+  finished = radio_state::finishMaintenancePreservingRx(
+      radio_state::MAINTENANCE | radio_state::INT_READY);
   EXPECT_FALSE(radio_state::shouldResumeReceive(finished));
   EXPECT_EQ(radio_state::receiveStarted(finished), radio_state::INT_READY);
 }
@@ -283,18 +284,21 @@ TEST(RepeaterPrefsPolicy, RepairDoesNotReplaceSavedCodingRate) {
   }
 }
 
-TEST(RepeaterPrefsPolicy, PowersavingDefaultsOnOnlyForNrf52) {
-  EXPECT_TRUE(savemesh::powersavingDefault(true));
-  EXPECT_FALSE(savemesh::powersavingDefault(false));
+TEST(RepeaterPrefsPolicy, PowersavingDefaultsOnForSupportedNonBridgeBuilds) {
+  EXPECT_TRUE(savemesh::powersavingDefault(true, false));
+  EXPECT_FALSE(savemesh::powersavingDefault(true, true));
+  EXPECT_FALSE(savemesh::powersavingDefault(false, false));
+  EXPECT_FALSE(savemesh::powersavingDefault(false, true));
 }
 
 TEST(RepeaterPrefsPolicy, RepairPreservesSavedAgcAndPowersavingValues) {
   for (uint16_t value = 0; value <= UINT8_MAX; value++) {
-    TestPrefs p{1, 1, 1, 0, 49, (uint8_t)value, (uint8_t)(value & 1)};
+    TestPrefs p{1, 1, 1, 0, 49, (uint8_t)value, (uint8_t)(value & 1), 7};
     uint8_t saved_powersaving = p.powersaving_enabled;
     EXPECT_FALSE(savemesh::repair(p));
     EXPECT_EQ(p.agc_reset_interval, value);
     EXPECT_EQ(p.powersaving_enabled, saved_powersaving);
+    EXPECT_EQ(p.cr, 7);
   }
 }
 

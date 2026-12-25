@@ -10,6 +10,10 @@
 // does not conflict and this file can be dropped once upstream has both fixes.
 // See docs/upstream-patches.md
 
+inline bool sx126xIsResponsive(SX126x* radio) {
+  return !radio->mod->hal->digitalRead(radio->mod->getGpio());
+}
+
 // After SetSleep the SX126x does not react to an NSS edge for a short time (about 135 us measured,
 // while datasheet 13.1.1 gives about 500 us). An edge in that window is lost: the chip then finishes
 // going to sleep and keeps BUSY high, and every following command runs into the 1 s BUSY timeout
@@ -22,16 +26,48 @@ inline bool sx126xSafeWakeUp(SX126x* radio) {
     // confirmation that matters here, matching RadioLib's own standby wake-up sequence.
     (void)radio->mod->SPIwriteStream(RADIOLIB_SX126X_CMD_NOP, NULL, 0, false, false);
     for (int i = 0; i < 60; i++) {   // warm start takes about 340 us, allow 3 ms
-      if (!radio->mod->hal->digitalRead(radio->mod->getGpio())) return true;
+      if (sx126xIsResponsive(radio)) return true;
       radio->mod->hal->delayMicroseconds(50);
     }
   }
   return false;
 }
 
-// agc_lockup_bit reapplies the measured SX1262 0x8B5 patch after calibration. If wake-up,
-// calibration, or the required register restoration fails, startReceive() recovers reception and
-// the caller can retry this reset later.
+// Calibration can reset both settings. Attempt every restoration that is safe while BUSY is low.
+inline bool sx126xRestoreReceiverSettings(SX126x* radio, bool rx_boost_gain,
+                                          bool agc_lockup_bit) {
+  if (!sx126xIsResponsive(radio)) return false;
+
+  bool success = true;
+  if (radio->setRxBoostedGainMode(rx_boost_gain) != RADIOLIB_ERR_NONE) success = false;
+
+#if !defined(SX126X_REGISTER_PATCH) || SX126X_REGISTER_PATCH
+  if (agc_lockup_bit) {
+    if (!sx126xIsResponsive(radio)) return false;
+    uint8_t r_data = 0;
+    if (radio->readRegister(0x8B5, &r_data, 1) != RADIOLIB_ERR_NONE) {
+      success = false;
+    } else {
+      r_data |= 0x01;
+      if (radio->writeRegister(0x8B5, &r_data, 1) != RADIOLIB_ERR_NONE) success = false;
+    }
+  }
+#else
+  (void)agc_lockup_bit;
+#endif
+  return success;
+}
+
+inline bool sx126xResetFailedAfterCalibration(SX126x* radio, bool rx_boost_gain,
+                                              bool agc_lockup_bit) {
+  (void)sx126xRestoreReceiverSettings(radio, rx_boost_gain, agc_lockup_bit);
+  return false;
+}
+
+// agc_lockup_bit reapplies the 0x8B5 patch after calibration on discrete SX1262, SX1268 and LLCC68
+// chips. STM32WL callers pass false. A failure after calibration best-effort restores the requested
+// gain and register patch before startReceive() recovers reception. A wake failure returns directly:
+// calibration has not changed either setting, and doomed register writes each carry a long timeout.
 inline bool sx126xSafeResetAGC(SX126x* radio, bool rx_boost_gain, bool agc_lockup_bit) {
   if (radio->sleep(true) != RADIOLIB_ERR_NONE) return false;
   radio->mod->hal->delayMicroseconds(1000);   // delay(1) in sleep() can be much shorter than 1 ms
@@ -40,34 +76,33 @@ inline bool sx126xSafeResetAGC(SX126x* radio, bool rx_boost_gain, bool agc_locku
 
   uint8_t calData = RADIOLIB_SX126X_CALIBRATE_ALL;
   if (radio->mod->SPIwriteStream(RADIOLIB_SX126X_CMD_CALIBRATE, &calData, 1, true, false)
-      != RADIOLIB_ERR_NONE) return false;
+      != RADIOLIB_ERR_NONE) {
+    return sx126xResetFailedAfterCalibration(radio, rx_boost_gain, agc_lockup_bit);
+  }
   radio->mod->hal->delay(5);
-  uint32_t start = millis();
-  while (radio->mod->hal->digitalRead(radio->mod->getGpio())) {
-    if (millis() - start > 50) return false;
+  for (int i = 0; i < 1000 && !sx126xIsResponsive(radio); i++) {
+    radio->mod->hal->delayMicroseconds(50);   // allow calibration up to another 50 ms
     radio->mod->hal->yield();
   }
+  if (!sx126xIsResponsive(radio)) {
+    return sx126xResetFailedAfterCalibration(radio, rx_boost_gain, agc_lockup_bit);
+  }
 
-  // Calibrate(0x7F) defaults image calibration to 902-928MHz band.
+  // Calibrate(0x7F) defaults image calibration to the 902-928MHz band.
   // Re-calibrate for the actual operating frequency.
-  if (radio->calibrateImage(radio->freqMHz) != RADIOLIB_ERR_NONE) return false;
-  // Image calibration keeps running after BUSY drops. A register write in that window can fail and
-  // stall the chip, so use the same 50 ms wait as Meshtastic.
+  int16_t image_status = radio->calibrateImage(radio->freqMHz);
+  // Image calibration keeps running after BUSY drops. Wait before any restoration, including on an
+  // error response because the command may still have started calibration.
   radio->mod->hal->delay(50);
+  if (image_status != RADIOLIB_ERR_NONE) {
+    return sx126xResetFailedAfterCalibration(radio, rx_boost_gain, agc_lockup_bit);
+  }
 
 #ifdef SX126X_DIO2_AS_RF_SWITCH
-  if (radio->setDio2AsRfSwitch(SX126X_DIO2_AS_RF_SWITCH) != RADIOLIB_ERR_NONE) return false;
-#endif
-  // Always reapply: the gain may have been changed at runtime even when no build default is set.
-  if (radio->setRxBoostedGainMode(rx_boost_gain) != RADIOLIB_ERR_NONE) return false;
-
-#if !defined(SX126X_REGISTER_PATCH) || SX126X_REGISTER_PATCH
-  if (agc_lockup_bit) {
-    uint8_t r_data = 0;
-    if (radio->readRegister(0x8B5, &r_data, 1) != RADIOLIB_ERR_NONE) return false;
-    r_data |= 0x01;
-    if (radio->writeRegister(0x8B5, &r_data, 1) != RADIOLIB_ERR_NONE) return false;
+  if (radio->setDio2AsRfSwitch(SX126X_DIO2_AS_RF_SWITCH) != RADIOLIB_ERR_NONE) {
+    return sx126xResetFailedAfterCalibration(radio, rx_boost_gain, agc_lockup_bit);
   }
 #endif
-  return true;
+
+  return sx126xRestoreReceiverSettings(radio, rx_boost_gain, agc_lockup_bit);
 }
