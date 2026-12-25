@@ -189,8 +189,6 @@ void CommonCLI::undoCommand() {
   const bool fem_rx_gain = now.radio_fem_rxgain != old.radio_fem_rxgain;
   const bool fem_tx_gain = now.radio_fem_txgain != old.radio_fem_txgain;
   const bool adc = now.adc_multiplier != old.adc_multiplier;
-  const bool advert = now.advert_interval != old.advert_interval;
-  const bool flood_advert = now.flood_advert_interval != old.flood_advert_interval;
   const bool gps = now.gps_enabled != old.gps_enabled || now.gps_period != old.gps_period
       || now.gps_first_fix != old.gps_first_fix;
 #ifdef WITH_BRIDGE
@@ -201,14 +199,13 @@ void CommonCLI::undoCommand() {
 
   now = old;   // the parts of NodePrefs keep pointing at *_prefs, also in the copy
 
-  // some settings are already in use when they are saved
+  // Some settings are already in use when they are saved. The advert timers are not: they only
+  // restart after a save, so a failed one does not postpone the next advert.
   if (tx_power) _callbacks->setTxPower(now.tx_power_dbm);
   if (rx_gain) _callbacks->setRxBoostedGain(now.rx_boosted_gain);
   if (fem_rx_gain) _board->handleCommand(now.radio_fem_rxgain ? "set radio.fem.rxgain on" : "set radio.fem.rxgain off", 0, tmp);
   if (fem_tx_gain) _board->handleCommand(now.radio_fem_txgain ? "set radio.fem.txgain on" : "set radio.fem.txgain off", 0, tmp);
   if (adc) _board->setAdcMultiplier(now.adc_multiplier);
-  if (advert) _callbacks->updateAdvertTimer();
-  if (flood_advert) _callbacks->updateFloodAdvertTimer();
   if (gps) now.getGpsPrefs()->apply(*_sensors);
   else now.getGpsPrefs()->applyGuardReference(*_sensors);
 #ifdef WITH_BRIDGE
@@ -503,8 +500,10 @@ void CommonCLI::handleSetCmd(uint32_t sender_timestamp, char* command, char* rep
       strcpy(reply, "Error: interval range is 3-168 hours");
     } else {
       _prefs->flood_advert_interval = (uint8_t)(hours);
-      _callbacks->updateFloodAdvertTimer();
       savePrefs();
+      if (!_save_failed && _prefs->flood_advert_interval != _before.flood_advert_interval) {
+        _callbacks->updateFloodAdvertTimer();
+      }
       strcpy(reply, "OK");
     }
   } else if (memcmp(config, "advert.interval ", 16) == 0) {
@@ -513,8 +512,10 @@ void CommonCLI::handleSetCmd(uint32_t sender_timestamp, char* command, char* rep
       sprintf(reply, "Error: interval range is %d-240 minutes", MIN_LOCAL_ADVERT_INTERVAL);
     } else {
       _prefs->advert_interval = (uint8_t)(mins / 2);
-      _callbacks->updateAdvertTimer();
       savePrefs();
+      if (!_save_failed && _prefs->advert_interval != _before.advert_interval) {
+        _callbacks->updateAdvertTimer();
+      }
       strcpy(reply, "OK");
     }
   } else if (memcmp(config, "advert.loc ", 11) == 0) {
@@ -728,8 +729,8 @@ void CommonCLI::handleSetCmd(uint32_t sender_timestamp, char* command, char* rep
       sideDetSFs[num] = 0;
       if (_callbacks->configSideDetectors(sideDetSFs, num, _prefs->bw)) {
         for (int i = 0; i <= num; i++) _prefs->extra_sf[i] = sideDetSFs[i];
-        savePrefs();
-        sprintf(reply, "OK - extra SFs set");
+        // not part of the stored settings, so there is nothing to save
+        sprintf(reply, "OK - extra SFs set until reboot");
       } else {
         sprintf(reply, "Invalid extra SF config");
       }

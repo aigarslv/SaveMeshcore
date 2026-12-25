@@ -1,5 +1,7 @@
 #include <gtest/gtest.h>
 
+#define USE_LR2021   // also build the extra.sf command
+
 // Power-safe /prefs.json, tested with the real node settings, CLI and one-time update steps on an
 // in-memory file system. The power can fail after every single file system change.
 
@@ -90,7 +92,8 @@ public:
   NodePrefs prefs;
   FilterPrefs filter;
   CommonCLI cli;
-  int tx_power = -1, rx_gain = -1, flood_advert_timer = -1;   // last value put in use, -1 = none
+  int tx_power = -1, rx_gain = -1, side_sf = -1;   // last value put in use, -1 = none
+  int advert_timer_starts = 0, flood_advert_timer_starts = 0;
 
   // Everything that a save would store.
   std::string stored() {
@@ -138,8 +141,9 @@ public:
   const char* getRole() override { return ""; }
   bool formatFileSystem() override { return false; }
   void sendSelfAdvertisement(int, bool) override { }
-  void updateAdvertTimer() override { }
-  void updateFloodAdvertTimer() override { flood_advert_timer = prefs.flood_advert_interval; }
+  void updateAdvertTimer() override { advert_timer_starts++; }
+  void updateFloodAdvertTimer() override { flood_advert_timer_starts++; }
+  bool configSideDetectors(const uint8_t sf[], uint8_t num, float) override { side_sf = num ? sf[0] : 0; return true; }
   void setLoggingOn(bool) override { }
   void eraseLogFile() override { }
   void dumpLogFile() override { }
@@ -390,18 +394,15 @@ TEST(NodePrefsFile, FailedSavePutsTheOldValuesBackInUse) {
   Node node(fs);
   node.boot();
   ASSERT_EQ(node.run("set tx 20"), "OK");
-  ASSERT_EQ(node.run("set flood.advert.interval 72"), "OK");
   ASSERT_EQ(node.run("set adc.multiplier 1.25").rfind("OK", 0), 0u);
   ASSERT_EQ(node.run("set radio.fem.rxgain on"), "OK");
 
   fs.fail_open = true;
   node.run("set tx 5");
-  node.run("set flood.advert.interval 100");
   node.run("set adc.multiplier 1.5");
   node.run("set radio.fem.rxgain off");
   node.run("set radio.rxgain off");
   EXPECT_EQ(node.tx_power, 20);
-  EXPECT_EQ(node.flood_advert_timer, 72);
   EXPECT_FLOAT_EQ(node.board.adc_multiplier, 1.25f);
   EXPECT_EQ(node.board.fem_rx_gain, 1);
   EXPECT_EQ(node.rx_gain, 1);
@@ -486,6 +487,76 @@ TEST(NodePrefsFile, BootAndQueriesDoNotWrite) {
   node.boot();
   node.run("get radio");
   EXPECT_FALSE(fs.dead);
+}
+
+TEST(NodePrefsFile, AdvertTimerRestartsOnlyForASavedChange) {
+  MockFS fs = savedNode(1, 3, 4, false);
+  Node node(fs);
+  node.boot();
+  ASSERT_EQ(node.run("set flood.advert.interval 72"), "OK");
+  ASSERT_EQ(node.run("set advert.interval 120"), "OK");
+  EXPECT_EQ(node.flood_advert_timer_starts, 1);
+  EXPECT_EQ(node.advert_timer_starts, 1);
+
+  EXPECT_EQ(node.run("set flood.advert.interval 72"), "OK");   // no change
+  EXPECT_EQ(node.run("set advert.interval 120"), "OK");
+  fs.fail_open = true;
+  EXPECT_EQ(node.run("set flood.advert.interval 100").rfind("Error", 0), 0u);
+  EXPECT_EQ(node.run("set advert.interval 180").rfind("Error", 0), 0u);
+  EXPECT_EQ(node.flood_advert_timer_starts, 1);
+  EXPECT_EQ(node.advert_timer_starts, 1);
+
+  fs.fail_open = false;   // a retry, and turning it off
+  EXPECT_EQ(node.run("set flood.advert.interval 100"), "OK");
+  EXPECT_EQ(node.run("set advert.interval 0"), "OK");
+  EXPECT_EQ(node.flood_advert_timer_starts, 2);
+  EXPECT_EQ(node.advert_timer_starts, 2);
+}
+
+TEST(NodePrefsFile, RepeatedValuesDoNotWrite) {
+  for (const char* command : {"set flood.max 17", "set flood.advert.interval 72", "set radio 869.618,62.5,8,8",
+                              "set radio.rxgain on", "set name hill", "set lat 56.95"}) {
+    SCOPED_TRACE(command);
+    MockFS fs = savedNode(1, 3, 4, true);
+    Node node(fs);
+    node.boot();
+    ASSERT_EQ(node.run(command).rfind("OK", 0), 0u);
+    fs.steps_until_crash = 0;   // any change trips the mock
+    EXPECT_EQ(node.run(command).rfind("OK", 0), 0u);
+    EXPECT_FALSE(fs.dead);
+  }
+}
+
+// The comparison before a save must never stand in for a save that is needed.
+TEST(NodePrefsFile, StoredFileThatDiffersIsReplaced) {
+  const MockFS before = savedNode(1, 3, 4, false);
+  const std::string stored = before.files.at(NODE_PREFS_FILE);
+  for (int kind = 0; kind < 5; kind++) {
+    SCOPED_TRACE(kind);
+    MockFS fs = before;
+    Node node(fs);
+    node.boot();
+    std::string& file = fs.files[NODE_PREFS_FILE];
+    if (kind == 0) file.resize(file.size() - 1);      // damaged after the boot
+    if (kind == 1) file += "}";
+    if (kind == 2) file.clear();
+    if (kind == 3) fs.files.erase(NODE_PREFS_FILE);
+    if (kind == 4) { file[1] ^= 1; fs.fail_read_path = NODE_PREFS_FILE; }   // cannot be opened now
+    EXPECT_TRUE(node.cli.savePrefs(&fs));
+    EXPECT_EQ(fs.files[NODE_PREFS_FILE], stored);
+  }
+}
+
+TEST(NodePrefsFile, ExtraSfDoesNotDependOnStorage) {
+  MockFS fs = savedNode(1, 3, 4, false);
+  Node node(fs);
+  node.boot();
+  const auto files = fs.files;
+  fs.fail_open = true;
+  EXPECT_EQ(node.run("set extra.sf 10"), "OK - extra SFs set until reboot");
+  EXPECT_EQ(node.side_sf, 10);
+  EXPECT_EQ(node.run("get extra.sf"), "10");
+  EXPECT_EQ(fs.files, files);
 }
 
 int main(int argc, char** argv) {

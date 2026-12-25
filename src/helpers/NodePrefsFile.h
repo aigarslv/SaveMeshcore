@@ -147,6 +147,18 @@ bool save(FS* fs, ConfigSerializer& prefs) {
   }
   if (fs->exists(NODE_PREFS_TMP) && !fs->remove(NODE_PREFS_TMP)) return false;
 
+  // Do not wear the flash with settings that are stored already. A damaged file never matches, and
+  // one that cannot be opened now is replaced as usual: load() has read all of it.
+  {
+    auto file = openRead(fs, NODE_PREFS_FILE);
+    if (file) {
+      CompareStream check(file);
+      const bool unchanged = prefs.saveSerial(check) && check.matches();
+      file.close();
+      if (unchanged) return true;
+    }
+  }
+
   bool ok = false;
   {
     auto file = openWrite(fs, NODE_PREFS_TMP);
