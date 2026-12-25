@@ -99,13 +99,21 @@ class CustomSX1262 : public SX1262 {
     }
 
     // Prevent AGC lockup under strong off-channel interference. Build with -D SX126X_REGISTER_PATCH=0 to disable.
-    void applyAgcLockupFix() {
+    // Only bit 0 may change, so nothing is written when the register could not be read.
+    bool applyAgcLockupFix() {
     #if SX126X_REGISTER_PATCH
       uint8_t r_data = 0;
-      readRegister(0x8B5, &r_data, 1);
+      if (readRegister(0x8B5, &r_data, 1) != RADIOLIB_ERR_NONE) {
+        MESH_DEBUG_PRINTLN("SX1262 AGC lockup fix: register read failed");
+        return false;
+      }
       r_data |= 0x01;
-      writeRegister(0x8B5, &r_data, 1);
+      if (writeRegister(0x8B5, &r_data, 1) != RADIOLIB_ERR_NONE) {
+        MESH_DEBUG_PRINTLN("SX1262 AGC lockup fix: register write failed");
+        return false;
+      }
     #endif
+      return true;
     }
 
     int16_t startReceive() override {
