@@ -1,5 +1,8 @@
 #pragma once
 
+// MyMesh uses this wrapper-specific marker for the one-time legacy rxgain migration.
+#define CUSTOM_STM32WLX_WRAPPER_BUILD 1
+
 #include "CustomSTM32WLx.h"
 #include "RadioLibWrappers.h"
 #include "SX126xResetPolicy.h"

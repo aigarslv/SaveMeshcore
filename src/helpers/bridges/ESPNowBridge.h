@@ -107,9 +107,11 @@ public:
    *
    * @param prefs Node preferences for configuration settings
    * @param mgr PacketManager for allocating and queuing packets
+   * @param ms MillisecondClock shared with the mesh dispatcher
    * @param rtc RTCClock for timestamping debug messages
    */
-  ESPNowBridge(NodePrefs *prefs, mesh::PacketManager *mgr, mesh::RTCClock *rtc);
+  ESPNowBridge(NodePrefs *prefs, mesh::PacketManager *mgr, mesh::MillisecondClock &ms,
+               mesh::RTCClock *rtc);
 
   /**
    * Initializes the ESP-NOW bridge

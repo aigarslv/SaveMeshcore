@@ -21,8 +21,9 @@ void ESPNowBridge::send_cb(const uint8_t *mac, esp_now_send_status_t status) {
   }
 }
 
-ESPNowBridge::ESPNowBridge(NodePrefs *prefs, mesh::PacketManager *mgr, mesh::RTCClock *rtc)
-    : BridgeBase(prefs, mgr, rtc), _rx_buffer_pos(0) {
+ESPNowBridge::ESPNowBridge(NodePrefs *prefs, mesh::PacketManager *mgr,
+                           mesh::MillisecondClock &ms, mesh::RTCClock *rtc)
+    : BridgeBase(prefs, mgr, ms, rtc), _rx_buffer_pos(0) {
   _instance = this;
 }
 
