@@ -1084,6 +1084,10 @@ MyMesh::MyMesh(mesh::MainBoard &board, mesh::Radio &radio, mesh::MillisecondCloc
   _prefs.interference_threshold = 0; // disabled
   _prefs.cad_enabled = 0;            // hardware CAD before TX (off by default; 'set cad on')
   _prefs.loop_detect = LOOP_DETECT_MINIMAL;
+#if defined(NRF52_PLATFORM) || (defined(ESP32) && !defined(WITH_BRIDGE))
+  // SaveMeshcore: on by default where the 'powersaving on' command is supported; a saved setting wins
+  _prefs.powersaving_enabled = 1;
+#endif
 
   // bridge defaults
   _prefs.bridge_enabled = 1;    // enabled

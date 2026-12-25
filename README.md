@@ -73,7 +73,7 @@ These two settings affect battery use. Run the commands over serial or remote ad
 
 | Setting | Default | What it means |
 |---|---|---|
-| `powersaving` | Off | Sleep is disabled, so the repeater stays awake all the time. **SaveMeshcore recommends setting it to `on`.** When on, the repeater sleeps while idle and wakes when a LoRa packet arrives or a timer fires. On ESP32 boards the first sleep comes 2 minutes after boot, and each sleep lasts up to 30 seconds. On nRF52 boards it takes effect immediately and the repeater sleeps whenever it is idle. It does not sleep while it has packets waiting to send. Not available on bridge builds or unsupported boards. |
+| `powersaving` | On (nRF52, ESP32) | The repeater sleeps while idle and wakes when a LoRa packet arrives or a timer fires. Stock MeshCore defaults to off. The new default applies to fresh installs; a node that already has saved settings keeps its value, so run `powersaving on` there. On ESP32 boards the first sleep comes 2 minutes after boot, and each sleep lasts up to 30 seconds, during which USB serial, buttons and the display do not respond. To work over USB, connect within 2 minutes of a restart or send `powersaving off`. On nRF52 boards it takes effect immediately and serial keeps working. It does not sleep while it has packets waiting to send. Not available on ESP32 bridge builds or unsupported boards. |
 | `radio.rxgain` | On | Boosted receive gain. It improves receive sensitivity at the cost of slightly more current while receiving, which matters on a repeater because it listens continuously. Turn it off to save a little power at the cost of weaker reception. Radios without this feature reply `Error: unsupported`. |
 
 ```text

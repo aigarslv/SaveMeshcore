@@ -43,6 +43,10 @@ These values are set once and can be changed afterwards. They are not enforced a
 
 ---
 
+## AGC reset
+
+`agc.reset.interval` is unchanged: off (`0`) by default, set in seconds with `set agc.reset.interval <value>`. When it is on, SaveMeshcore resets the radio's gain control only while the channel is quiet. The reset is skipped if a packet was received within the last interval or a packet is waiting to be sent. On a busy channel it still runs about once every 24 hours.
+
 ## Packet filters
 
 #### View all repeater filters
