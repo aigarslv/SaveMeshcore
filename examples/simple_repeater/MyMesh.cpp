@@ -1819,5 +1819,9 @@ bool MyMesh::hasPendingWork() const {
 #if defined(WITH_BRIDGE)
   if (bridge.isRunning()) return true;  // bridge needs WiFi radio, can't sleep
 #endif
+  // Work that would run late if the CPU slept through its deadline.
+  const uint32_t now = _ms->getMillis();
+  if (savemesh::dueBeforeNextWake(set_radio_at, now) || savemesh::dueBeforeNextWake(revert_radio_at, now)) return true;
+  if (_mgr->getInboundTotal() > 0) return true;   // packets held back by rxdelay
   return _mgr->getOutboundTotal() > 0;
 }
