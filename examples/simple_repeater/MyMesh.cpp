@@ -15,7 +15,7 @@
   #define LORA_SF 10
 #endif
 #ifndef LORA_CR
-  #define LORA_CR 5
+  #define LORA_CR 8
 #endif
 #ifndef LORA_TX_POWER
   #define LORA_TX_POWER 20
@@ -1085,9 +1085,10 @@ MyMesh::MyMesh(mesh::MainBoard &board, mesh::Radio &radio, mesh::MillisecondCloc
   _prefs.cad_enabled = 0;            // hardware CAD before TX (off by default; 'set cad on')
   _prefs.loop_detect = LOOP_DETECT_MINIMAL;
 #if defined(NRF52_PLATFORM) || (defined(ESP32) && !defined(WITH_BRIDGE))
-  // SaveMeshcore: on by default where the 'powersaving on' command is supported; a saved setting wins
+  // on by default where the 'powersaving on' command is supported
   _prefs.powersaving_enabled = 1;
 #endif
+  savemesh::applyDefaults(_prefs);   // a saved setting wins over all of these
 
   // bridge defaults
   _prefs.bridge_enabled = 1;    // enabled

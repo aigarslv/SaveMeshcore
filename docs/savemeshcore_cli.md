@@ -17,7 +17,7 @@ changing anything.
 | `multi.acks` | `1` | `1` | any other value becomes `1` |
 | `loop.detect` | `minimal`, `moderate`, `strict` | `minimal` | `off` becomes `minimal` |
 | `advert.interval` | `0` | `0` | any non-zero value becomes `0` |
-| `flood.advert.interval` | `0`, or `47`-`168` hours | `47` | `1`-`46` becomes `47`; `0` is kept |
+| `flood.advert.interval` | `0`, or `47`-`168` hours | `49` | `1`-`46` becomes `47`; `0` is kept |
 
 These settings keep their upstream meaning:
 
@@ -43,9 +43,22 @@ These values are set once and can be changed afterwards. They are not enforced a
 
 ---
 
+## Other defaults
+
+These apply to fresh installs. A node that already has saved settings keeps them until you change them.
+
+| Setting | SaveMeshcore default | Stock default |
+| --- | --- | --- |
+| `radio` | `869.618,62.5,8,8` | `869.618,62.5,8,5` |
+| `agc.reset.interval` | `500` | `0` (off) |
+| `flood.advert.interval` | `49` | `47` |
+| `powersaving` | `on` (nRF52, and ESP32 without a bridge) | `off` |
+
+Coding rate 8 adds more error correction than 5, and makes each packet this repeater sends about 25% to 50% longer on air.
+
 ## AGC reset
 
-`agc.reset.interval` is unchanged: off (`0`) by default, set in seconds with `set agc.reset.interval <value>`. When it is on, SaveMeshcore resets the radio's gain control only while the channel is quiet. The reset is skipped if a packet was received within the last interval or a packet is waiting to be sent. On a busy channel it still runs about once every 24 hours.
+`agc.reset.interval` is `500` seconds by default (stock MeshCore: `0`, off). Change it with `set agc.reset.interval <value>`; `0` turns it off. SaveMeshcore resets the radio's gain control only while the channel is quiet. The reset is skipped if a packet was received within the last interval or a packet is waiting to be sent. On a busy channel it still runs about once every 24 hours.
 
 ## Packet filters
 

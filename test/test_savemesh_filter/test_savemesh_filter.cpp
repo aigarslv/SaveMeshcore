@@ -200,6 +200,18 @@ TEST(RepeaterPrefsPolicy, RepairsEveryStoredByteValue) {
   }
 }
 
+TEST(RepeaterPrefsPolicy, DefaultsAreStoredAsDocumentedAndNeedNoRepair) {
+  struct : TestPrefs { uint8_t agc_reset_interval = 0; } p;
+  savemesh::applyDefaults(p);
+  EXPECT_EQ(p.path_hash_mode, 1);
+  EXPECT_EQ(p.multi_acks, 1);
+  EXPECT_EQ(p.loop_detect, 1);
+  EXPECT_EQ(p.advert_interval, 0);
+  EXPECT_EQ(p.flood_advert_interval, 49);
+  EXPECT_EQ(p.agc_reset_interval * 4, 500);
+  EXPECT_FALSE(savemesh::repair(p));
+}
+
 static Packet publicPacket(const uint8_t* bytes, size_t len, uint8_t type = PAYLOAD_TYPE_GRP_TXT) {
   Packet p = packet(ROUTE_TYPE_FLOOD, type);
   memcpy(p.payload, bytes, len);
