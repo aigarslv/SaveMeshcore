@@ -1050,7 +1050,7 @@ MyMesh::MyMesh(mesh::MainBoard &board, mesh::Radio &radio, mesh::MillisecondCloc
   uptime_millis = 0;
   next_local_advert = next_flood_advert = 0;
   dirty_contacts_expiry = 0;
-  last_read_time = 0;
+  next_sensor_read = 0;
   set_radio_at = revert_radio_at = 0;
   _logging = false;
   region_load_active = false;
@@ -1688,8 +1688,10 @@ void MyMesh::loop() {
     MESH_DEBUG_PRINTLN("Radio params restored");
   }
 
-  uint32_t curr = getRTCClock()->getCurrentTime();
-  if (curr >= last_read_time + SENSOR_READ_INTERVAL_SECS) {
+  // millis timer first: with an RTC chip every getCurrentTime() is an I2C transaction
+  if (millisHasNowPassed(next_sensor_read)) {
+    next_sensor_read = futureMillis(SENSOR_READ_INTERVAL_SECS * 1000);
+    uint32_t curr = getRTCClock()->getCurrentTime();
     // Only read the battery/sensors/temperature when a telemetry push can
     // actually be sent. The timer still advances so this check stays cheap.
     bool has_subscriber = false;
@@ -1743,8 +1745,6 @@ void MyMesh::loop() {
         }
       }
     }
-
-    last_read_time = curr;
   }
 
   // is pending dirty contacts write needed?
