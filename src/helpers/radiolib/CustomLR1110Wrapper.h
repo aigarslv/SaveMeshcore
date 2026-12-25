@@ -2,7 +2,7 @@
 
 #include "CustomLR1110.h"
 #include "RadioLibWrappers.h"
-#include "LR11x0Reset.h"
+#include "LR11x0ResetPolicy.h"
 
 class CustomLR1110Wrapper : public RadioLibWrapper {
 public:
@@ -59,8 +59,7 @@ public:
   }
 
   bool doResetAGC() override {
-    lr11x0ResetAGC((LR11x0 *)_radio, ((CustomLR1110 *)_radio)->getFreqMHz(),
-                   requestedRxBoostedGainMode());
-    return true;
+    return resetLR11x0AGC((LR11x0 *)_radio, ((CustomLR1110 *)_radio)->getFreqMHz(),
+                           requestedRxBoostedGainMode());
   }
 };

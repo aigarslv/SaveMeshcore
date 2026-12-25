@@ -2,7 +2,7 @@
 
 #include "CustomSX1268.h"
 #include "RadioLibWrappers.h"
-#include "SX126xReset.h"
+#include "SX126xResetPolicy.h"
 
 #ifndef USE_SX1268
 #define USE_SX1268
@@ -55,8 +55,7 @@ public:
   }
 
   bool doResetAGC() override {
-    sx126xResetAGC((SX126x *)_radio, requestedRxBoostedGainMode(),
-                    shouldApplyAgcLockupPatch());
-    return true;
+    return resetSX126xAGC((SX126x *)_radio, requestedRxBoostedGainMode(),
+                          shouldApplyAgcLockupPatch());
   }
 };
