@@ -138,14 +138,16 @@ void Dispatcher::loop() {
   }
 
   int agc_reset_interval = getAGCResetInterval();
-  if (agc_reset_interval <= 0) agc_reset_retry_pending = false;
+  if (agc_reset_interval <= 0) {
+    agc_retry::clear(agc_reset_failure_count, agc_reset_retry_pending);
+  }
   if (agc_reset_interval > 0 && millisHasNowPassed(next_agc_reset_time)) {
     unsigned long now = _ms->getMillis();
     bool hearing = last_rx_good_time != 0
         && now - last_rx_good_time < (unsigned long)agc_reset_interval;
     bool forced = last_agc_reset_time == 0
         || now - last_agc_reset_time >= AGC_FORCED_RESET_MILLIS;
-    bool success = false;
+    AGCResetResult reset_result = AGCResetResult::DEFERRED;
     if (_mgr->getOutboundTotal() > 0) {
       MESH_DEBUG_PRINTLN("%s Dispatcher::loop(): AGC reset skipped, tx queued", getLogDateTime());
     } else if (agc_quiet::shouldDefer(hearing, forced, agc_reset_retry_pending)) {
@@ -153,17 +155,27 @@ void Dispatcher::loop() {
                          getLogDateTime(), now - last_rx_good_time);
     } else {
       MESH_DEBUG_PRINTLN("%s Dispatcher::loop(): AGC reset", getLogDateTime());
-      success = agc_retry::completed(_radio->resetAGC());
-      if (success) {
+      reset_result = _radio->resetAGC();
+      if (reset_result == AGCResetResult::SUCCEEDED) {
         last_agc_reset_time = now ? now : 1;
+      } else if (reset_result == AGCResetResult::FAILED) {
+        MESH_DEBUG_PRINTLN("%s Dispatcher::loop(): AGC reset failed", getLogDateTime());
       } else {
-        MESH_DEBUG_PRINTLN("%s Dispatcher::loop(): AGC reset deferred or failed",
-                           getLogDateTime());
+        MESH_DEBUG_PRINTLN("%s Dispatcher::loop(): AGC reset deferred", getLogDateTime());
       }
     }
 
-    agc_reset_retry_pending = agc_retry::pendingAfter(success);
-    next_agc_reset_time = futureMillis(agc_retry::nextDelay(success, agc_reset_interval));
+    if (reset_result == AGCResetResult::SUCCEEDED) {
+      agc_retry::clear(agc_reset_failure_count, agc_reset_retry_pending);
+    } else if (reset_result == AGCResetResult::FAILED) {
+      agc_reset_retry_pending = agc_retry::noteFailure(agc_reset_failure_count);
+      if (!agc_reset_retry_pending) {
+        // An exhausted failure cycle returns to the normal quiet-channel policy.
+        last_agc_reset_time = now ? now : 1;
+      }
+    }
+    next_agc_reset_time = futureMillis(
+        agc_retry::nextDelay(agc_reset_retry_pending, agc_reset_interval));
   }
 
   // check inbound (delayed) queue

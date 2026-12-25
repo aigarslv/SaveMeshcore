@@ -364,8 +364,134 @@ TEST(FloodMaxAdvert, StepsUseTheirOwnFixedVersion) {
   EXPECT_TRUE(FilterPrefs::stepPending(2, FILTER_PREFS_V_FLOOD_MAX_ADVERT));
   EXPECT_FALSE(FilterPrefs::stepPending(3, FILTER_PREFS_V_FLOOD_MAX_ADVERT));
   EXPECT_FALSE(FilterPrefs::stepPending(4, FILTER_PREFS_V_FLOOD_MAX_ADVERT));
-  EXPECT_TRUE(FilterPrefs::stepPending(3, 4));
-  EXPECT_FALSE(FilterPrefs::stepPending(4, 4));
+  EXPECT_TRUE(FilterPrefs::stepPending(3, FILTER_PREFS_V_STM32WL_RX_GAIN));
+  EXPECT_FALSE(FilterPrefs::stepPending(4, FILTER_PREFS_V_STM32WL_RX_GAIN));
+}
+
+TEST(STM32WLRxGainMigration, FreshDefaultOnlyWritesTheVersionMarker) {
+  MockFS fs;
+  FilterPrefs p;
+  uint8_t cap = 8;
+  uint8_t gain = 1;
+  int flood_saves = 0;
+  int gain_saves = 0;
+
+  p.begin(&fs);
+  p.applyFloodMaxAdvert(&fs, cap, [&]() { flood_saves++; return true; });
+  ASSERT_FALSE(p.floodMaxAdvertPending());
+  p.applySTM32WLRxGain(&fs, gain, [&]() { gain_saves++; return true; });
+
+  EXPECT_EQ(cap, 3);
+  EXPECT_EQ(gain, 1);
+  EXPECT_EQ(flood_saves, 1);   // separate version 3 node migration
+  EXPECT_EQ(gain_saves, 0);    // fresh rxgain default was already enabled
+  EXPECT_EQ(p.version, FILTER_PREFS_V_STM32WL_RX_GAIN);
+  EXPECT_NE(sidecar(fs).find("f_ver:4"), std::string::npos);
+}
+
+TEST(STM32WLRxGainMigration, UpgradeChangesOldZeroAndPersistsItOnce) {
+  MockFS fs;
+  fs.files[FILTER_PREFS_FILE] = "{f_ver:3,f_public:1}";
+  FilterPrefs p;
+  uint8_t gain = 0;
+  int node_saves = 0;
+
+  p.begin(&fs);
+  p.applySTM32WLRxGain(&fs, gain, [&]() { node_saves++; return true; });
+
+  EXPECT_EQ(gain, 1);
+  EXPECT_EQ(node_saves, 1);
+  EXPECT_EQ(p.version, FILTER_PREFS_V_STM32WL_RX_GAIN);
+  EXPECT_FALSE(p.stm32wlRxGainPending());
+}
+
+TEST(STM32WLRxGainMigration, UpgradeWithOldOneAvoidsNodePrefsWrite) {
+  MockFS fs;
+  fs.files[FILTER_PREFS_FILE] = "{f_ver:3}";
+  FilterPrefs p;
+  uint8_t gain = 1;
+  int node_saves = 0;
+
+  p.begin(&fs);
+  p.applySTM32WLRxGain(&fs, gain, [&]() { node_saves++; return true; });
+
+  EXPECT_EQ(gain, 1);
+  EXPECT_EQ(node_saves, 0);
+  EXPECT_EQ(p.version, FILTER_PREFS_V_STM32WL_RX_GAIN);
+}
+
+TEST(STM32WLRxGainMigration, FailedNodePrefsSaveKeepsStepPending) {
+  MockFS fs;
+  fs.files[FILTER_PREFS_FILE] = "{f_ver:3}";
+  FilterPrefs p;
+  uint8_t gain = 0;
+  int node_saves = 0;
+
+  p.begin(&fs);
+  p.applySTM32WLRxGain(&fs, gain, [&]() { node_saves++; return false; });
+  EXPECT_EQ(gain, 1);   // active boot keeps legacy hardware behavior
+  EXPECT_EQ(node_saves, 1);
+  EXPECT_TRUE(p.stm32wlRxGainPending());
+  EXPECT_EQ(sidecar(fs), "{f_ver:3}");
+
+  gain = 0;   // failed node save means the next boot reloads the old value
+  FilterPrefs retry;
+  retry.begin(&fs);
+  EXPECT_TRUE(retry.stm32wlRxGainPending());
+  retry.applySTM32WLRxGain(&fs, gain, [&]() { node_saves++; return true; });
+  EXPECT_EQ(gain, 1);
+  EXPECT_EQ(node_saves, 2);
+  EXPECT_FALSE(retry.stm32wlRxGainPending());
+}
+
+TEST(STM32WLRxGainMigration, FailedMarkerRetriesWithoutRewritingNodePrefs) {
+  MockFS fs;
+  const std::string v3 = "{f_ver:3,f_public:1}";
+  fs.files[FILTER_PREFS_FILE] = v3;
+  fs.fail_open = true;
+  uint8_t gain = 0;
+  int node_saves = 0;
+
+  for (int boot = 0; boot < 4; boot++) {
+    FilterPrefs p;
+    p.begin(&fs);
+    p.applySTM32WLRxGain(&fs, gain, [&]() { node_saves++; return true; });
+    EXPECT_EQ(gain, 1);
+    EXPECT_EQ(node_saves, 1);
+    EXPECT_EQ(sidecar(fs), v3);
+  }
+
+  fs.fail_open = false;
+  FilterPrefs retry;
+  retry.begin(&fs);
+  retry.applySTM32WLRxGain(&fs, gain, [&]() { node_saves++; return true; });
+  EXPECT_EQ(node_saves, 1);
+
+  FilterPrefs after;
+  after.begin(&fs);
+  EXPECT_FALSE(after.stm32wlRxGainPending());
+  EXPECT_EQ(after.version, FILTER_PREFS_V_STM32WL_RX_GAIN);
+  EXPECT_EQ(after.filter_public, 1);
+}
+
+TEST(STM32WLRxGainMigration, ExplicitOffPersistsAfterMarker) {
+  MockFS fs;
+  fs.files[FILTER_PREFS_FILE] = "{f_ver:3}";
+  uint8_t gain = 1;
+  FilterPrefs first;
+  first.begin(&fs);
+  first.applySTM32WLRxGain(&fs, gain, []() { return true; });
+  ASSERT_FALSE(first.stm32wlRxGainPending());
+
+  gain = 0;   // operator persisted: set radio.rxgain off
+  int node_saves = 0;
+  for (int boot = 0; boot < 3; boot++) {
+    FilterPrefs p;
+    p.begin(&fs);
+    p.applySTM32WLRxGain(&fs, gain, [&]() { node_saves++; return true; });
+    EXPECT_EQ(gain, 0);
+  }
+  EXPECT_EQ(node_saves, 0);
 }
 
 int main(int argc, char** argv) {

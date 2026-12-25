@@ -4,6 +4,12 @@
 
 namespace mesh {
 
+enum class AGCResetResult : uint8_t {
+  DEFERRED,
+  SUCCEEDED,
+  FAILED
+};
+
 class Radio {
 public:
   virtual ~Radio() = default;
@@ -13,7 +19,7 @@ public:
   virtual bool isSendComplete() { return true; }
   virtual void onSendFinished() {}
   virtual int16_t getNoiseFloor() { return -120; }
-  virtual bool resetAGC() { return true; }
+  virtual AGCResetResult resetAGC() { return AGCResetResult::SUCCEEDED; }
 };
 
 class MainBoard {

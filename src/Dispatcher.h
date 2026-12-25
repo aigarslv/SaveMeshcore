@@ -17,6 +17,15 @@ public:
 };
 
 /**
+ * \brief Result of an AGC reset request.
+ */
+enum class AGCResetResult : uint8_t {
+  DEFERRED,   // maintenance was not reserved, so no reset was attempted
+  SUCCEEDED,
+  FAILED      // maintenance was reserved, but the reset did not complete
+};
+
+/**
  * \brief  Abstraction of this device's packet radio.
 */
 class Radio {
@@ -68,9 +77,10 @@ public:
   virtual void setCADEnabled(bool enable) { }
 
   /**
-   * \returns true if the AGC reset completed, false if it was deferred or failed.
+   * \returns DEFERRED if no reset was attempted, SUCCEEDED if it completed, or FAILED after
+   *          an unsuccessful maintenance attempt.
    */
-  virtual bool resetAGC() { return false; }
+  virtual AGCResetResult resetAGC() { return AGCResetResult::DEFERRED; }
 
   /**
    * \brief Atomically reserve an idle radio for runtime maintenance.
@@ -144,6 +154,7 @@ class Dispatcher {
   unsigned long radio_nonrx_start;
   unsigned long next_floor_calib_time, next_agc_reset_time;
   unsigned long last_rx_good_time, last_agc_reset_time;
+  uint8_t agc_reset_failure_count;
   bool agc_reset_retry_pending;
   bool  prev_isrecv_mode;
   uint32_t n_sent_flood, n_sent_direct;
@@ -171,6 +182,7 @@ protected:
     cad_busy_start = 0;
     next_floor_calib_time = next_agc_reset_time = 0;
     last_rx_good_time = last_agc_reset_time = 0;
+    agc_reset_failure_count = 0;
     agc_reset_retry_pending = false;
     _err_flags = 0;
     radio_nonrx_start = 0;
@@ -198,6 +210,9 @@ protected:
   virtual bool getCADEnabled() const { return false; }    // hardware CAD disabled by default
   virtual int getAGCResetInterval() const { return 0; }    // disabled by default
   virtual unsigned long getDutyCycleWindowMs() const { return 3600000; }
+
+  uint8_t getAGCResetFailureCount() const { return agc_reset_failure_count; }
+  bool isAGCResetRetryPending() const { return agc_reset_retry_pending; }
 
 public:
   void begin();
