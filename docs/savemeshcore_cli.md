@@ -49,12 +49,10 @@ These apply to fresh installs. A node that already has saved settings keeps them
 
 | Setting | SaveMeshcore default | Stock default |
 | --- | --- | --- |
-| `radio` | `869.618,62.5,8,8` | `869.618,62.5,8,5` |
+| `radio` | `869.618,62.5,8,5` | `869.618,62.5,8,5` |
 | `agc.reset.interval` | `500` | `0` (off) |
 | `flood.advert.interval` | `49` | `47` |
-| `powersaving` | `on` (nRF52, and ESP32 without a bridge) | `off` |
-
-Coding rate 8 adds more error correction than 5, and makes each packet this repeater sends about 25% to 50% longer on air.
+| `powersaving` | `on` on nRF52; `off` elsewhere, including ESP32 | `off` |
 
 ## AGC reset
 
