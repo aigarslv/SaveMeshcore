@@ -137,8 +137,6 @@ uint8_t MyMesh::handleLoginReq(const mesh::Identity& sender, const uint8_t* secr
       return 0;  // FATAL: client table is full -OR- replay attack
     }
 
-    const ClientInfo before = *client;
-
     MESH_DEBUG_PRINTLN("Login success!");
     client->last_timestamp = sender_timestamp;
     if (!shared_pw || client->permissions == 0 || client->shared_login) {  // shared passwords don't change saved entries
@@ -148,7 +146,7 @@ uint8_t MyMesh::handleLoginReq(const mesh::Identity& sender, const uint8_t* secr
     }
     memcpy(client->shared_secret, secret, PUB_KEY_SIZE);
 
-    if (!shared_pw && !client->hasSameSavedAccess(before)) {   // keep number of FS writes to a minimum
+    if (!shared_pw) {   // keep number of FS writes to a minimum
       dirty_contacts_expiry = futureMillis(LAZY_CONTACTS_WRITE_DELAY);
     }
   }
@@ -1053,7 +1051,7 @@ MyMesh::MyMesh(mesh::MainBoard &board, mesh::Radio &radio, mesh::MillisecondCloc
 {
   next_local_advert = next_flood_advert = 0;
   dirty_contacts_expiry = 0;
-  next_sensor_read = 0;
+  last_read_time = 0;
   set_radio_at = revert_radio_at = 0;
   _logging = false;
   region_load_active = false;
@@ -1734,74 +1732,47 @@ void MyMesh::loop() {
     MESH_DEBUG_PRINTLN("Radio params restored");
   }
 
-  // millis timer first: with an RTC chip every getCurrentTime() is an I2C transaction
-  if (millisHasNowPassed(next_sensor_read)) {
-    next_sensor_read = futureMillis(SENSOR_READ_INTERVAL_SECS * 1000);
+  uint32_t curr = getRTCClock()->getCurrentTime();
+  if (curr >= last_read_time + SENSOR_READ_INTERVAL_SECS) {
+    telemetry.reset();
+    telemetry.addVoltage(TELEM_CHANNEL_SELF, (float)board.getBattMilliVolts() / 1000.0f);
+    // query other sensors -- target specific
+    sensors.querySensors(0xFF, telemetry);  // allow all telemetry permissions
+    // This MCU temperature will be overridden by external sensors (if any)
+    float temperature = board.getMCUTemperature();
+    if (!isnan(temperature)) {   // Supported boards with built-in temperature sensor. ESP32-C3 may return NAN
+      telemetry.addTemperature(TELEM_CHANNEL_SELF, temperature);    // Built-in MCU Temperature
+    }
 
-    bool has_subscription_candidate = false;
+    // compare with previous telemetry, check if any deltas are greater than subscriber minimums
     for (int i = 0; i < acl.getNumClients(); i++) {
       auto c = acl.getClientByIdx(i);
-      if (c->hasTelemetrySubscription()) {
-        has_subscription_candidate = true;
-        break;
-      }
-    }
+      if (c->permissions == 0 || c->extra.sensor.scope_region_id == 0 || c->extra.sensor.min_deltas_len == 0) continue;  // skip deleted entries, or Not subscribed to deltas
+      RegionEntry* r = region_map.findById(c->extra.sensor.scope_region_id);
+      if (r == NULL) continue;   // unknown region scope
+      if (curr > c->extra.sensor.expiry_timestamp) continue;  // subscription now expired
+      if (telemHasChanged(c)) {
+        TransportKey scope;
+        if (region_map.getTransportKeysFor(*r, &scope, 1) > 0) {
+          uint8_t tlen = telemetry.getSize();
+          memcpy(reply_data, &c->extra.sensor.push_tag, 4);
+          uint32_t timestamp = getRTCClock()->getCurrentTimeUnique();
+          memcpy(&reply_data[4], &timestamp, 4);
+          memcpy(&reply_data[8], telemetry.getBuffer(), tlen);
 
-    uint32_t curr = 0;
-    bool has_subscriber = false;
-    if (has_subscription_candidate) {
-      curr = getRTCClock()->getCurrentTime();
-      for (int i = 0; i < acl.getNumClients(); i++) {
-        auto c = acl.getClientByIdx(i);
-        if (!c->hasTelemetrySubscription()) continue;
-        bool region_exists = region_map.findById(c->extra.sensor.scope_region_id) != NULL;
-        if (c->isUsableTelemetrySubscriber(curr, region_exists)) {
-          has_subscriber = true;
-          break;
-        }
-      }
-    }
-
-    // Only read the battery/sensors/temperature when a telemetry push can
-    // actually be sent. The timer still advances so this check stays cheap.
-    if (has_subscriber) {
-      telemetry.reset();
-      telemetry.addVoltage(TELEM_CHANNEL_SELF, (float)board.getBattMilliVolts() / 1000.0f);
-      // query other sensors -- target specific
-      sensors.querySensors(0xFF, telemetry);  // allow all telemetry permissions
-      // This MCU temperature will be overridden by external sensors (if any)
-      float temperature = board.getMCUTemperature();
-      if (!isnan(temperature)) {   // Supported boards with built-in temperature sensor. ESP32-C3 may return NAN
-        telemetry.addTemperature(TELEM_CHANNEL_SELF, temperature);    // Built-in MCU Temperature
-      }
-
-      // compare with previous telemetry, check if any deltas are greater than subscriber minimums
-      for (int i = 0; i < acl.getNumClients(); i++) {
-        auto c = acl.getClientByIdx(i);
-        if (!c->hasTelemetrySubscription()) continue;
-        RegionEntry* r = region_map.findById(c->extra.sensor.scope_region_id);
-        if (!c->isUsableTelemetrySubscriber(curr, r != NULL)) continue;  // subscription expired or unknown region
-        if (telemHasChanged(c)) {
-          TransportKey scope;
-          if (region_map.getTransportKeysFor(*r, &scope, 1) > 0) {
-            uint8_t tlen = telemetry.getSize();
-            memcpy(reply_data, &c->extra.sensor.push_tag, 4);
-            uint32_t timestamp = getRTCClock()->getCurrentTimeUnique();
-            memcpy(&reply_data[4], &timestamp, 4);
-            memcpy(&reply_data[8], telemetry.getBuffer(), tlen);
-
-            mesh::Packet* reply = createDatagram(PAYLOAD_TYPE_RESPONSE, c->id, c->shared_secret, reply_data, 8 + tlen);
-            if (reply) {
-              if (c->out_path_len != OUT_PATH_UNKNOWN) {  // we have an out_path, so send DIRECT
-                sendDirect(reply, c->out_path, c->out_path_len, 0);
-              } else {
-                sendFloodScoped(scope, reply, 0, _prefs.path_hash_mode + 1);
-              }
+          mesh::Packet* reply = createDatagram(PAYLOAD_TYPE_RESPONSE, c->id, c->shared_secret, reply_data, 8 + tlen);
+          if (reply) {
+            if (c->out_path_len != OUT_PATH_UNKNOWN) {  // we have an out_path, so send DIRECT
+              sendDirect(reply, c->out_path, c->out_path_len, 0);
+            } else {
+              sendFloodScoped(scope, reply, 0, _prefs.path_hash_mode + 1);
             }
           }
         }
       }
     }
+
+    last_read_time = curr;
   }
 
   // is pending dirty contacts write needed?
