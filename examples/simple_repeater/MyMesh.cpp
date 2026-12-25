@@ -1681,15 +1681,18 @@ void MyMesh::loop() {
     updateAdvertTimer(); // schedule next local advert
   }
 
-  if (set_radio_at && millisHasNowPassed(set_radio_at)) { // apply pending (temporary) radio params
-    set_radio_at = 0;                                     // clear timer
+  if (set_radio_at && millisHasNowPassed(set_radio_at) && _radio->tryBeginMaintenance()) {
+    // Keep an expired timer pending until the wrapper reserves a quiet radio.
     radio_driver.setParams(pending_freq, pending_bw, pending_sf, pending_cr);
+    _radio->endMaintenancePreservingRx();
+    set_radio_at = 0;
     MESH_DEBUG_PRINTLN("Temp radio params");
   }
 
-  if (revert_radio_at && millisHasNowPassed(revert_radio_at)) { // revert radio params to orig
-    revert_radio_at = 0;                                        // clear timer
+  if (revert_radio_at && millisHasNowPassed(revert_radio_at) && _radio->tryBeginMaintenance()) {
     radio_driver.setParams(_prefs.freq, _prefs.bw, _prefs.sf, _prefs.cr);
+    _radio->endMaintenancePreservingRx();
+    revert_radio_at = 0;
     MESH_DEBUG_PRINTLN("Radio params restored");
   }
 
