@@ -63,8 +63,7 @@ void RadioLibWrapper::triggerNoiseFloorCalibrate(int threshold) {
 }
 
 bool RadioLibWrapper::doResetAGC() {
-  _radio->sleep();  // warm sleep to reset analog frontend
-  return true;      // generic radios do not report a reset result
+  return _radio->sleep() == RADIOLIB_ERR_NONE;  // warm sleep to reset analog frontend
 }
 
 bool RadioLibWrapper::resetAGC() {
