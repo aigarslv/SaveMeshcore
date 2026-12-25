@@ -1,4 +1,6 @@
 #include "Dispatcher.h"
+#include "AgcQuietPolicy.h"
+#include "AgcRetryPolicy.h"
 
 #if MESH_PACKET_LOGGING
   #include <Arduino.h>
@@ -16,10 +18,7 @@ namespace mesh {
   #define NOISE_FLOOR_CALIB_INTERVAL   2000     // 2 seconds
 #endif
 #ifndef AGC_FORCED_RESET_MILLIS
-  #define AGC_FORCED_RESET_MILLIS  (24UL*60*60*1000)  // reset AGC at least once a day, even on a busy channel
-#endif
-#ifndef AGC_RESET_RETRY_MILLIS
-  #define AGC_RESET_RETRY_MILLIS  5000UL
+  #define AGC_FORCED_RESET_MILLIS  (24UL*60*60*1000)
 #endif
 
 void Dispatcher::begin() {
@@ -133,17 +132,14 @@ void Dispatcher::loop() {
       return;  // can't do any more radio activity until send is complete or timed out
     }
 
-    // Going back into receive mode now. Keep a deferred reset on its short retry cadence.
-    int reset_delay = agc_reset_retry_pending ? AGC_RESET_RETRY_MILLIS
-                                              : getAGCResetInterval();
-    next_agc_reset_time = futureMillis(reset_delay);
+    // Going back into receive mode now. Keep a deferred reset on its selected cadence.
+    next_agc_reset_time = futureMillis(
+        agc_retry::pendingDelay(agc_reset_retry_pending, getAGCResetInterval()));
   }
 
   int agc_reset_interval = getAGCResetInterval();
   if (agc_reset_interval <= 0) agc_reset_retry_pending = false;
   if (agc_reset_interval > 0 && millisHasNowPassed(next_agc_reset_time)) {
-    // A reset takes the radio off the air. A normally scheduled reset first waits for a quiet
-    // channel; once deferred, it retries soon and lets the wrapper arbitrate active reception.
     unsigned long now = _ms->getMillis();
     bool hearing = last_rx_good_time != 0
         && now - last_rx_good_time < (unsigned long)agc_reset_interval;
@@ -152,12 +148,12 @@ void Dispatcher::loop() {
     bool success = false;
     if (_mgr->getOutboundTotal() > 0) {
       MESH_DEBUG_PRINTLN("%s Dispatcher::loop(): AGC reset skipped, tx queued", getLogDateTime());
-    } else if (hearing && !forced && !agc_reset_retry_pending) {
+    } else if (agc_quiet::shouldDefer(hearing, forced, agc_reset_retry_pending)) {
       MESH_DEBUG_PRINTLN("%s Dispatcher::loop(): AGC reset skipped, last rx %lu ms ago",
                          getLogDateTime(), now - last_rx_good_time);
     } else {
       MESH_DEBUG_PRINTLN("%s Dispatcher::loop(): AGC reset", getLogDateTime());
-      success = _radio->resetAGC();
+      success = agc_retry::completed(_radio->resetAGC());
       if (success) {
         last_agc_reset_time = now ? now : 1;
       } else {
@@ -166,9 +162,8 @@ void Dispatcher::loop() {
       }
     }
 
-    agc_reset_retry_pending = !success;
-    next_agc_reset_time = futureMillis(success ? agc_reset_interval
-                                               : AGC_RESET_RETRY_MILLIS);
+    agc_reset_retry_pending = agc_retry::pendingAfter(success);
+    next_agc_reset_time = futureMillis(agc_retry::nextDelay(success, agc_reset_interval));
   }
 
   // check inbound (delayed) queue

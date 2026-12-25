@@ -46,6 +46,7 @@ public:
   }
   uint8_t getSpreadingFactor() const override { return ((CustomSX1268 *)_radio)->spreadingFactor; }
 
+  bool shouldApplyAgcLockupPatch() const override { return true; }
   bool supportsRxBoostedGain() const override { return true; }
   bool setRxBoostedGainMode(bool en) override {
     bool success = ((CustomSX1268 *)_radio)->setRxBoostedGainMode(en) == RADIOLIB_ERR_NONE;
@@ -56,6 +57,7 @@ public:
   }
 
   bool doResetAGC() override {
-    return sx126xSafeResetAGC((SX126x *)_radio, requestedRxBoostedGainMode(), true);
+    return sx126xSafeResetAGC((SX126x *)_radio, requestedRxBoostedGainMode(),
+                              shouldApplyAgcLockupPatch());
   }
 };

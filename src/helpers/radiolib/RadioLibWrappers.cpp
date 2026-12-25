@@ -2,14 +2,9 @@
 #define RADIOLIB_STATIC_ONLY 1
 #include "RadioLibWrappers.h"
 #include "RadioStatePolicy.h"
-#include "ReceiverRecoveryPolicy.h"
 
 #define NUM_NOISE_FLOOR_SAMPLES  64
 #define SAMPLING_THRESHOLD  14
-#define RX_CHECK_INTERVAL_MILLIS  1000
-#if defined(ESP32)
-  #define ESP32_RX_CONFIRM_DELAY_MILLIS  10
-#endif
 
 static volatile uint8_t state = radio_state::IDLE;
 
@@ -37,8 +32,6 @@ void RadioLibWrapper::begin() {
   _noise_floor = 0;
   _threshold = 0;
   _cad_enabled = false;
-  _last_rx_check = millis();
-  _rx_stopped_seen = false;
 
   // start average out some samples
   _num_floor_samples = 0;
@@ -82,8 +75,7 @@ bool RadioLibWrapper::resetAGC() {
   if (!tryBeginMaintenance()) return false;
 
   bool success = doResetAGC();
-  // A reset invalidates a completed receive buffer even when the reset reports failure.
-  endMaintenanceDiscardingRx();
+  endMaintenancePreservingRx();
   if (!success) return false;
 
   // Reset noise floor sampling so it reconverges from scratch.
@@ -96,63 +88,7 @@ bool RadioLibWrapper::resetAGC() {
   return true;
 }
 
-// The DIO1 interrupt is edge-triggered. If its edge is missed, the pin stays high, no further edge
-// comes and the node hears nothing until its next transmit. The same silence follows if the chip
-// leaves Rx while 'state' still says Rx. Ask the chip itself, about once a second.
-void RadioLibWrapper::checkReceiver() {
-  if (state != radio_state::RX) {   // sending, restarting, or a packet is already waiting to be read
-    _rx_stopped_seen = false;
-    return;
-  }
-  uint32_t now = millis();
-  if (now - _last_rx_check < RX_CHECK_INTERVAL_MILLIS) return;
-  _last_rx_check = now;
-
-  if (_radio->checkIrq(RADIOLIB_IRQ_RX_DONE) > 0) {
-    MESH_DEBUG_PRINTLN("RadioLibWrapper: missed RX_DONE interrupt");
-    setFlag();   // recvRaw() now reads the packet. Harmless if the interrupt fired in the meantime
-    return;
-  }
-
-  bool stopped = isRxStopped();
-#if defined(ESP32)
-  // A sleeping repeater may not run the next periodic check for many seconds. Confirm the stopped
-  // mode after a bounded delay in this wake instead, and re-check RX_DONE before touching Rx.
-  _rx_stopped_seen = false;
-  if (stopped) {
-    delay(ESP32_RX_CONFIRM_DELAY_MILLIS);
-    if (state != radio_state::RX) return;
-    if (_radio->checkIrq(RADIOLIB_IRQ_RX_DONE) > 0) {
-      MESH_DEBUG_PRINTLN("RadioLibWrapper: missed RX_DONE interrupt");
-      setFlag();
-      return;
-    }
-    bool second_stopped = isRxStopped();
-    if (state != radio_state::RX) return;
-    if (_radio->checkIrq(RADIOLIB_IRQ_RX_DONE) > 0) {
-      MESH_DEBUG_PRINTLN("RadioLibWrapper: missed RX_DONE interrupt");
-      setFlag();
-      return;
-    }
-    stopped = radio_recovery::stoppedReceiverConfirmed(stopped, second_stopped);
-  }
-  if (stopped) {
-    MESH_DEBUG_PRINTLN("RadioLibWrapper: radio left Rx, restarting it");
-    idle();   // recvRaw() restarts Rx
-  }
-#else
-  if (stopped && _rx_stopped_seen) {   // two checks in a row, so not a one-off bad read
-    MESH_DEBUG_PRINTLN("RadioLibWrapper: radio left Rx, restarting it");
-    idle();   // recvRaw() restarts Rx
-    stopped = false;
-  }
-  _rx_stopped_seen = stopped;
-#endif
-}
-
 void RadioLibWrapper::loop() {
-  checkReceiver();
-
   if (state == radio_state::RX && _num_floor_samples < NUM_NOISE_FLOOR_SAMPLES) {
     if (!isReceivingPacket()) {
       int rssi = getCurrentRSSI();
@@ -250,8 +186,6 @@ void RadioLibWrapper::endMaintenancePreservingRx() {
 }
 
 void RadioLibWrapper::endMaintenanceDiscardingRx() {
-  // Resetting the receiver makes both the hardware buffer and a software-delivered RX_DONE stale.
-  // Clear hardware first, then drop INT_READY, and synchronously put the radio back in Rx.
   (void)_radio->clearIrq(1UL << RADIOLIB_IRQ_RX_DONE);
 
   bool resume_receive = false;

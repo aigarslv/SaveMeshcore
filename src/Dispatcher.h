@@ -74,8 +74,7 @@ public:
 
   /**
    * \brief Atomically reserve an idle radio for runtime maintenance.
-   * \returns true when maintenance may proceed. The caller must then call
-   * endMaintenancePreservingRx().
+   * \returns true when maintenance may proceed. The caller must then call endMaintenancePreservingRx().
    */
   virtual bool tryBeginMaintenance() { return false; }
 

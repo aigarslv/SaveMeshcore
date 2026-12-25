@@ -22,7 +22,7 @@ public:
 
   bool doResetAGC() override {
     return lr11x0ResetAGC((LR11x0 *)_radio, ((CustomLR1121 *)_radio)->getFreqMHz(),
-                         requestedRxBoostedGainMode());
+                          requestedRxBoostedGainMode());
   }
   bool lastRxHadCRC() override {
     bool crc = true;

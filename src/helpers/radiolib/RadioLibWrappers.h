@@ -33,6 +33,7 @@ protected:
   virtual bool isReceivingPacket() =0;
   virtual bool isRxStopped() { return false; }   // true if the chip itself reports that it is not in Rx
   virtual bool lastRxHadCRC() { return true; }
+  virtual bool shouldApplyAgcLockupPatch() const { return false; }
   virtual bool doResetAGC();
   bool rememberRxBoostedGainMode(bool requested, bool succeeded) {
     _rx_gain_cache.record(requested, succeeded);

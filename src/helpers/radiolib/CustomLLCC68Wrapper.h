@@ -44,9 +44,11 @@ public:
   uint8_t getSpreadingFactor() const override { return ((CustomLLCC68 *)_radio)->spreadingFactor; }
 
   bool doResetAGC() override {
-    return sx126xSafeResetAGC((SX126x *)_radio, requestedRxBoostedGainMode(), true);
+    return sx126xSafeResetAGC((SX126x *)_radio, requestedRxBoostedGainMode(),
+                              shouldApplyAgcLockupPatch());
   }
 
+  bool shouldApplyAgcLockupPatch() const override { return true; }
   bool supportsRxBoostedGain() const override { return true; }
   bool setRxBoostedGainMode(bool en) override {
     bool success = ((CustomLLCC68 *)_radio)->setRxBoostedGainMode(en) == RADIOLIB_ERR_NONE;

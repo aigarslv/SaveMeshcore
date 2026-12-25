@@ -44,6 +44,7 @@ public:
   uint8_t getSpreadingFactor() const override { return ((CustomSTM32WLx *)_radio)->spreadingFactor; }
 
   bool doResetAGC() override {
-    return sx126xSafeResetAGC((SX126x *)_radio, getRxBoostedGainMode(), false);
+    return sx126xSafeResetAGC((SX126x *)_radio, getRxBoostedGainMode(),
+                              shouldApplyAgcLockupPatch());
   }
 };
