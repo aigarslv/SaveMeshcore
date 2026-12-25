@@ -27,8 +27,7 @@ protected:
   float packetScoreInt(float snr, int sf, int packet_len);
   virtual bool isReceivingPacket() =0;
   virtual bool lastRxHadCRC() { return true; }
-  virtual bool safeResetAGC() { return false; }   // SaveMeshcore: true if done, false = use doResetAGC()
-  virtual void doResetAGC();
+  virtual bool doResetAGC();
 
 public:
   RadioLibWrapper(PhysicalLayer& radio, mesh::MainBoard& board)
@@ -67,7 +66,7 @@ public:
   int getNoiseFloor() const override { return _noise_floor; }
   void triggerNoiseFloorCalibrate(int threshold) override;
   void setCADEnabled(bool enable) override { _cad_enabled = enable; }
-  void resetAGC() override;
+  bool resetAGC() override;
 
   void loop() override;
 

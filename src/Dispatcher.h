@@ -67,7 +67,10 @@ public:
 
   virtual void setCADEnabled(bool enable) { }
 
-  virtual void resetAGC() { }
+  /**
+   * \returns true if the AGC reset completed, false if it was deferred or failed.
+   */
+  virtual bool resetAGC() { return false; }
 
   /**
    * \returns true when runtime radio parameters can be changed without interrupting radio work.
