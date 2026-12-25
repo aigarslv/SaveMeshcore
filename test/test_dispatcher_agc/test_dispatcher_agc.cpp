@@ -95,6 +95,9 @@ public:
                  mesh::PacketManager& manager)
     : Dispatcher(radio, clock, manager) {}
 
+  uint8_t failureCount() const { return getAGCResetFailureCount(); }
+  bool retryPending() const { return isAGCResetRetryPending(); }
+
 protected:
   mesh::DispatcherAction onRecvPacket(mesh::Packet*) override { return ACTION_RELEASE; }
   int getAGCResetInterval() const override { return RESET_INTERVAL_MS; }
@@ -109,6 +112,8 @@ TEST(DispatcherAGC, FailedResetRetriesAfterFiveSecondsAndSuccessClearsRetry) {
 
   dispatcher.loop();   // t=1: first attempt fails
   ASSERT_EQ(radio.reset_attempts, 1);
+  EXPECT_EQ(dispatcher.failureCount(), 1);
+  EXPECT_TRUE(dispatcher.retryPending());
 
   clock.now = 2;
   radio.deliver_packet = true;
@@ -122,10 +127,63 @@ TEST(DispatcherAGC, FailedResetRetriesAfterFiveSecondsAndSuccessClearsRetry) {
   clock.now++;
   dispatcher.loop();
   ASSERT_EQ(radio.reset_attempts, 2);
+  EXPECT_EQ(dispatcher.failureCount(), 0);
+  EXPECT_FALSE(dispatcher.retryPending());
 
   clock.now += RETRY_MS + 1;
   dispatcher.loop();   // success restored the normal 500-second cadence
   EXPECT_EQ(radio.reset_attempts, 2);
+}
+
+TEST(DispatcherAGC, FailedResetExhaustsThreeFastRetriesThenRestartsLater) {
+  TestClock clock;
+  TestRadio radio;
+  TestPacketManager manager;
+  TestDispatcher dispatcher(radio, clock, manager);
+  dispatcher.begin();
+
+  dispatcher.loop();   // initial failure schedules fast retry 1
+  ASSERT_EQ(radio.reset_attempts, 1);
+  EXPECT_EQ(dispatcher.failureCount(), 1);
+  EXPECT_TRUE(dispatcher.retryPending());
+
+  for (uint8_t retry = 1; retry <= agc_retry::MAX_FAST_RETRIES; retry++) {
+    clock.now += RETRY_MS + 1;
+    dispatcher.loop();
+    ASSERT_EQ(radio.reset_attempts, 1 + retry);
+    if (retry < agc_retry::MAX_FAST_RETRIES) {
+      EXPECT_EQ(dispatcher.failureCount(), 1 + retry);
+      EXPECT_TRUE(dispatcher.retryPending());
+    }
+  }
+
+  EXPECT_EQ(dispatcher.failureCount(), 0);
+  EXPECT_FALSE(dispatcher.retryPending());
+
+  clock.now += RETRY_MS + 1;
+  dispatcher.loop();   // exhaustion restored the 500-second cadence
+  EXPECT_EQ(radio.reset_attempts, 4);
+
+  clock.now += RESET_INTERVAL_MS - RETRY_MS - 2;
+  radio.deliver_packet = true;
+  dispatcher.loop();   // receive just before the normal reset deadline
+  const unsigned long quiet_deferral = clock.now + 2;
+  clock.now = quiet_deferral;
+  dispatcher.loop();   // normal cadence obeys recent-RX suppression again
+  EXPECT_EQ(radio.reset_attempts, 4);
+  EXPECT_EQ(dispatcher.failureCount(), 0);
+  EXPECT_FALSE(dispatcher.retryPending());
+
+  clock.now += RESET_INTERVAL_MS + 1;
+  dispatcher.loop();   // quiet normal attempt may start a new bounded sequence
+  ASSERT_EQ(radio.reset_attempts, 5);
+  EXPECT_EQ(dispatcher.failureCount(), 1);
+  EXPECT_TRUE(dispatcher.retryPending());
+
+  clock.now += RETRY_MS + 1;
+  dispatcher.loop();
+  EXPECT_EQ(radio.reset_attempts, 6);
+  EXPECT_EQ(dispatcher.failureCount(), 2);
 }
 
 TEST(DispatcherAGC, DeferredResetKeepsNormalCadenceAndDoesNotRecordSuccess) {
@@ -165,11 +223,15 @@ TEST(DispatcherAGC, DeferredResetPreservesPendingFailedRetry) {
 
   dispatcher.loop();   // t=1: an attempted reset fails
   ASSERT_EQ(radio.reset_attempts, 1);
+  ASSERT_EQ(dispatcher.failureCount(), 1);
+  ASSERT_TRUE(dispatcher.retryPending());
 
   radio.reset_result = mesh::AGCResetResult::DEFERRED;
   clock.now = 1 + RETRY_MS + 1;
   dispatcher.loop();   // maintenance reservation is refused
   ASSERT_EQ(radio.reset_attempts, 2);
+  EXPECT_EQ(dispatcher.failureCount(), 1);
+  EXPECT_TRUE(dispatcher.retryPending());
 
   clock.now += RETRY_MS;
   dispatcher.loop();   // the existing retry remains pending at the strict 5-second deadline
@@ -179,6 +241,8 @@ TEST(DispatcherAGC, DeferredResetPreservesPendingFailedRetry) {
   clock.now++;
   dispatcher.loop();
   ASSERT_EQ(radio.reset_attempts, 3);
+  EXPECT_EQ(dispatcher.failureCount(), 0);
+  EXPECT_FALSE(dispatcher.retryPending());
 
   clock.now += RETRY_MS + 1;
   dispatcher.loop();   // success clears the pending retry
@@ -256,11 +320,15 @@ TEST(DispatcherAGC, FailedResetQueuedTransmitRetainsRetryCadence) {
 
   dispatcher.loop();   // t=1: first attempt fails
   ASSERT_EQ(radio.reset_attempts, 1);
+  ASSERT_EQ(dispatcher.failureCount(), 1);
+  ASSERT_TRUE(dispatcher.retryPending());
 
   manager.setQueued(true);
   clock.now = 1 + RETRY_MS + 1;
   dispatcher.loop();   // queued TX blocks the pending failed-reset retry
   ASSERT_EQ(radio.reset_attempts, 1);
+  EXPECT_EQ(dispatcher.failureCount(), 1);
+  EXPECT_TRUE(dispatcher.retryPending());
 
   manager.setQueued(false);
   radio.reset_result = mesh::AGCResetResult::SUCCEEDED;
@@ -271,6 +339,8 @@ TEST(DispatcherAGC, FailedResetQueuedTransmitRetainsRetryCadence) {
   clock.now++;
   dispatcher.loop();
   EXPECT_EQ(radio.reset_attempts, 2);
+  EXPECT_EQ(dispatcher.failureCount(), 0);
+  EXPECT_FALSE(dispatcher.retryPending());
 }
 
 TEST(DispatcherAGC, PendingRetryDoesNotRunDuringActiveTransmit) {
@@ -293,6 +363,8 @@ TEST(DispatcherAGC, PendingRetryDoesNotRunDuringActiveTransmit) {
   clock.now = 1 + RETRY_MS + 1;
   dispatcher.loop();   // active TX returns before the due retry
   EXPECT_EQ(radio.reset_attempts, 1);
+  EXPECT_EQ(dispatcher.failureCount(), 1);
+  EXPECT_TRUE(dispatcher.retryPending());
 }
 
 }  // namespace

@@ -56,6 +56,9 @@ protected:
   /** Packet manager for allocating and queuing mesh packets */
   mesh::PacketManager *_mgr;
 
+  /** Shared dispatcher clock for scheduling received packets */
+  mesh::MillisecondClock *_ms;
+
   /** RTC clock for timestamping debug messages */
   mesh::RTCClock *_rtc;
 
@@ -70,10 +73,12 @@ protected:
    *
    * @param prefs Node preferences for configuration settings
    * @param mgr PacketManager for allocating and queuing packets
+   * @param ms MillisecondClock shared with the mesh dispatcher
    * @param rtc RTCClock for timestamping debug messages
    */
-  BridgeBase(NodePrefs *prefs, mesh::PacketManager *mgr, mesh::RTCClock *rtc)
-      : _prefs(prefs), _mgr(mgr), _rtc(rtc) {}
+  BridgeBase(NodePrefs *prefs, mesh::PacketManager *mgr, mesh::MillisecondClock &ms,
+             mesh::RTCClock *rtc)
+      : _mgr(mgr), _ms(&ms), _rtc(rtc), _prefs(prefs) {}
 
   /**
    * @brief Gets formatted date/time string for logging
@@ -105,6 +110,9 @@ protected:
    * @return true if checksum is valid, false otherwise
    */
   bool validateChecksum(const uint8_t *data, size_t len, uint16_t received_checksum);
+
+  /** Queue a bridge packet against the dispatcher's clock. */
+  void queueReceivedPacket(mesh::Packet *packet, uint16_t bridge_delay);
 
   /**
    * @brief Common packet handling for received packets
