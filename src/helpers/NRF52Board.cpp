@@ -277,6 +277,11 @@ void NRF52Board::sleep(uint32_t secs) {
   NVIC_ClearPendingIRQ(FPU_IRQn);
   #endif
 
+  #ifdef NRF_CRYPTOCELL
+  // same as the core's idle sleep: a pending CryptoCell interrupt could prevent low power mode
+  NVIC_ClearPendingIRQ(CRYPTOCELL_IRQn);
+  #endif
+
   // On nRF52, we use event-driven sleep instead of timed sleep
   // The 'secs' parameter is ignored - we wake on any interrupt
   uint8_t sd_enabled = 0;
