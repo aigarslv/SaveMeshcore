@@ -2,6 +2,10 @@
 
 namespace agc_retry {
 
+inline bool completed(bool) {
+  return true;
+}
+
 inline bool pendingAfter(bool) {
   return false;
 }

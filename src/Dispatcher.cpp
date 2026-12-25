@@ -153,7 +153,7 @@ void Dispatcher::loop() {
                          getLogDateTime(), now - last_rx_good_time);
     } else {
       MESH_DEBUG_PRINTLN("%s Dispatcher::loop(): AGC reset", getLogDateTime());
-      success = _radio->resetAGC();
+      success = agc_retry::completed(_radio->resetAGC());
       if (success) {
         last_agc_reset_time = now ? now : 1;
       } else {
