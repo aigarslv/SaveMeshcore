@@ -59,7 +59,8 @@ public:
   }
 
   bool doResetAGC() override {
-    return lr11x0ResetAGC((LR11x0 *)_radio, ((CustomLR1110 *)_radio)->getFreqMHz(),
-                          requestedRxBoostedGainMode());
+    lr11x0ResetAGC((LR11x0 *)_radio, ((CustomLR1110 *)_radio)->getFreqMHz(),
+                   requestedRxBoostedGainMode());
+    return true;
   }
 };
