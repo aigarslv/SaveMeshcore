@@ -324,3 +324,8 @@ TEST(NodePrefsFile, UnreadableLegacyFileIsNotHiddenByDefaults) {
   EXPECT_FALSE(after.cli.prefsReadFailed());
   EXPECT_EQ(fs.files.count(NODE_PREFS_FILE), 1u);
 }
+
+int main(int argc, char** argv) {
+  ::testing::InitGoogleTest(&argc, argv);
+  return RUN_ALL_TESTS();
+}
