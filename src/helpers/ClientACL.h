@@ -57,6 +57,21 @@ struct ClientInfo {
            extra.sensor.min_deltas_len != 0;
   }
 
+  // Clears only the in-memory telemetry subscription state.
+  void clearTelemetrySubscription() {
+    extra.sensor.scope_region_id = 0;
+    extra.sensor.push_tag = 0;
+    extra.sensor.expiry_timestamp = 0;
+    extra.sensor.min_deltas_len = 0;
+  }
+
+  // Clears an expired subscription and reports whether it changed.
+  bool expireTelemetrySubscription(uint32_t now) {
+    if (!hasTelemetrySubscription() || now <= extra.sensor.expiry_timestamp) return false;
+    clearTelemetrySubscription();
+    return true;
+  }
+
   // True when a periodic telemetry push should target this client at `now`.
   // The caller supplies region_exists because that lookup needs the RegionMap.
   bool isUsableTelemetrySubscriber(uint32_t now, bool region_exists) const {

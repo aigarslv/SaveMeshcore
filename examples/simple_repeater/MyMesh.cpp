@@ -1612,6 +1612,8 @@ void MyMesh::handleCommand(uint32_t sender_timestamp, char *command, char *reply
         strcpy(reply, "OK - filter advert off");
       } else if (_advert_bloom.active()) {
         sprintf(reply, "OK - filter advert %u", (unsigned)hours);
+      } else if (_advert_bloom.allocationFailed()) {
+        sprintf(reply, "OK - filter advert %u (no memory)", (unsigned)hours);
       } else {
         // No runtime allocation: the table is created in begin() after a reboot.
         sprintf(reply, "OK - filter advert %u (takes effect after reboot)", (unsigned)hours);
@@ -1639,15 +1641,18 @@ void MyMesh::handleCommand(uint32_t sender_timestamp, char *command, char *reply
   }
 }
 
-// Writes "off", "<N>h" (fmt "%uh") or "<N>" (fmt "%u"), plus " (reboot)" when a
-// non-zero value is saved but the table is not allocated yet.
+// Writes "off", "<N>h" (fmt "%uh") or "<N>" (fmt "%u"). An inactive
+// non-zero setting shows whether a reboot is pending or boot allocation failed.
 void MyMesh::formatAdvertSetting(char* out, size_t size, const char* fmt) const {
   if (_filter_prefs.advert_hours == 0) {
     snprintf(out, size, "off");
     return;
   }
   int n = snprintf(out, size, fmt, (unsigned)_filter_prefs.advert_hours);
-  if (!_advert_bloom.active() && n > 0 && (size_t)n < size) snprintf(out + n, size - n, " (reboot)");
+  if (!_advert_bloom.active() && n > 0 && (size_t)n < size) {
+    const char* suffix = _advert_bloom.allocationFailed() ? " (no memory)" : " (reboot)";
+    snprintf(out + n, size - n, "%s", suffix);
+  }
 }
 
 void MyMesh::loop() {
@@ -1708,11 +1713,9 @@ void MyMesh::loop() {
       for (int i = 0; i < acl.getNumClients(); i++) {
         auto c = acl.getClientByIdx(i);
         if (!c->hasTelemetrySubscription()) continue;
+        if (c->expireTelemetrySubscription(curr)) continue;
         bool region_exists = region_map.findById(c->extra.sensor.scope_region_id) != NULL;
-        if (c->isUsableTelemetrySubscriber(curr, region_exists)) {
-          has_subscriber = true;
-          break;
-        }
+        if (c->isUsableTelemetrySubscriber(curr, region_exists)) has_subscriber = true;
       }
     }
 
