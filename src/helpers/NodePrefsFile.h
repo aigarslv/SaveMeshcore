@@ -25,17 +25,21 @@ enum class LoadResult : uint8_t {
   UNREADABLE    // could not be opened: it may still hold good settings
 };
 
+// RP2040 always wants an open mode; the other platforms read by default.
+#if defined(RP2040_PLATFORM)
+template<class FS>
+auto openRead(FS* fs, const char* path) -> decltype(fs->open(path, "r")) {
+  return fs->open(path, "r");
+}
+#else
 template<class FS>
 auto openRead(FS* fs, const char* path) -> decltype(fs->open(path)) {
-#if defined(RP2040_PLATFORM)
-  return fs->open(path, "r");
-#else
   return fs->open(path);
-#endif
 }
+#endif
 
 template<class FS>
-auto openWrite(FS* fs, const char* path) -> decltype(fs->open(path)) {
+auto openWrite(FS* fs, const char* path) -> decltype(openRead(fs, path)) {
 #if defined(NRF52_PLATFORM) || defined(STM32_PLATFORM)
   return fs->open(path, FILE_O_WRITE);
 #elif defined(RP2040_PLATFORM)
