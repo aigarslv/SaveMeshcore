@@ -1,8 +1,8 @@
 #pragma once
 
 #include "CustomSX1262.h"
-#include "SX126xSafeResetAGC.h"
 #include "RadioLibWrappers.h"
+#include "SX126xReset.h"
 
 #ifndef USE_SX1262
 #define USE_SX1262
@@ -37,6 +37,7 @@ public:
   }
   float getLastRSSI() const override { return ((CustomSX1262 *)_radio)->getRSSI(); }
   float getLastSNR() const override { return ((CustomSX1262 *)_radio)->getSNR(); }
+
   float packetScore(float snr, int packet_len) override {
     int sf = ((CustomSX1262 *)_radio)->spreadingFactor;
     return packetScoreInt(snr, sf, packet_len);
@@ -54,7 +55,5 @@ public:
     return ((CustomSX1262 *)_radio)->getRxBoostedGainMode();
   }
 
-  bool doResetAGC() override {
-    return sx126xSafeResetAGC((SX126x *)_radio, getRxBoostedGainMode(), true);
-  }
+  void doResetAGC() override { sx126xResetAGC((SX126x *)_radio, getRxBoostedGainMode()); ((CustomSX1262 *)_radio)->applyAgcLockupFix(); }
 };

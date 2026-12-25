@@ -20,10 +20,7 @@ public:
     ((CustomLR1121 *)_radio)->setMaxPayloadMillis(pm.payloadMillis);
   }
 
-  bool doResetAGC() override {
-    return lr11x0ResetAGC((LR11x0 *)_radio, ((CustomLR1121 *)_radio)->getFreqMHz(),
-                          getRxBoostedGainMode());
-  }
+  void doResetAGC() override { lr11x0ResetAGC((LR11x0 *)_radio, ((CustomLR1121 *)_radio)->getFreqMHz(), getRxBoostedGainMode()); }
   bool lastRxHadCRC() override {
     bool crc = true;
     ((CustomLR1121 *)_radio)->getLoRaRxHeaderInfo(NULL, &crc);
