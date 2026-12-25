@@ -28,25 +28,18 @@ static bool isValidName(const char *n) {
 }
 
 void CommonCLI::loadPrefs(FILESYSTEM* fs) {
-  if (fs->exists("/prefs.json")) {
-#if defined(RP2040_PLATFORM)
-    File file = fs->open("/prefs.json", "r");
-#else
-    File file = fs->open("/prefs.json");
-#endif
-    if (file) {
-      _prefs->loadSerial(file);   // new Serial prefs
-      file.close();
-    }
-  } else if (fs->exists("/com_prefs")) {
-    loadPrefsInt(fs, "/com_prefs");
-    if (savePrefs(fs)) {  // save to new Serial prefs
-  //    fs->remove("/com_prefs");  // remove old
+  using node_prefs_file::LoadResult;
+  _prefs_load = node_prefs_file::load(fs, *_prefs);
+  if (_prefs_load == LoadResult::MISSING && fs->exists("/com_prefs")) {
+    if (loadPrefsInt(fs, "/com_prefs")) {
+      savePrefs(fs);  // save to new Serial prefs
+    } else {
+      _prefs_load = LoadResult::UNREADABLE;   // a new file with defaults would hide the old settings
     }
   }
 }
 
-void CommonCLI::loadPrefsInt(FILESYSTEM* fs, const char* filename) {  // Legacy prefs loader
+bool CommonCLI::loadPrefsInt(FILESYSTEM* fs, const char* filename) {  // Legacy prefs loader
 #if defined(RP2040_PLATFORM)
   File file = fs->open(filename, "r");
 #else
@@ -137,24 +130,15 @@ void CommonCLI::loadPrefsInt(FILESYSTEM* fs, const char* filename) {  // Legacy 
     _prefs->cad_enabled = constrain(_prefs->cad_enabled, 0, 1); // boolean
 
     file.close();
+    return true;
   }
+  return false;
 }
 
 bool CommonCLI::savePrefs(FILESYSTEM* fs) {
-#if defined(NRF52_PLATFORM) || defined(STM32_PLATFORM)
-  fs->remove("/prefs.json");
-  File file = fs->open("/prefs.json", FILE_O_WRITE);
-#elif defined(RP2040_PLATFORM)
-  File file = fs->open("/prefs.json", "w");
-#else
-  File file = fs->open("/prefs.json", "w", true);
-#endif
-  if (file) {
-    bool success = _prefs->saveSerial(file);
-    file.close();
-    return success;
-  }
-  return false;
+  bool success = !prefsReadFailed() && node_prefs_file::save(fs, *_prefs);
+  if (!success) _save_failed = true;
+  return success;
 }
 
 #define MIN_LOCAL_ADVERT_INTERVAL   60
@@ -163,6 +147,8 @@ void CommonCLI::savePrefs() {
   if (_prefs->advert_interval * 2 < MIN_LOCAL_ADVERT_INTERVAL) {
     _prefs->advert_interval = 0;  // turn it off, now that device has been manually configured
   }
+  // An operator's change may replace a damaged file, but never one that could not be opened.
+  if (_prefs_load == node_prefs_file::LoadResult::DAMAGED) _prefs_load = node_prefs_file::LoadResult::LOADED;
   _callbacks->savePrefs();
   _prefs->clearDirty();
 }
@@ -181,6 +167,52 @@ uint8_t CommonCLI::buildAdvertData(uint8_t node_type, uint8_t* app_data) {
 }
 
 void CommonCLI::handleCommand(uint32_t sender_timestamp, char* command, char* reply) {
+  _save_failed = false;
+  _before = *_prefs;
+  runCommand(sender_timestamp, command, reply);
+  if (_save_failed) {
+    undoCommand();
+    strcpy(reply, "Error: could not save, the old setting is kept");
+  }
+}
+
+// Puts back the settings from before a command that could not be saved. Otherwise the next save
+// would store them after all, and a retry could look like there is nothing left to save.
+void CommonCLI::undoCommand() {
+  const NodePrefs& old = _before;
+  NodePrefs& now = *_prefs;
+  const bool tx_power = now.tx_power_dbm != old.tx_power_dbm;
+  const bool rx_gain = now.rx_boosted_gain != old.rx_boosted_gain;
+  const bool fem_rx_gain = now.radio_fem_rxgain != old.radio_fem_rxgain;
+  const bool fem_tx_gain = now.radio_fem_txgain != old.radio_fem_txgain;
+  const bool adc = now.adc_multiplier != old.adc_multiplier;
+  const bool gps = now.gps_enabled != old.gps_enabled || now.gps_period != old.gps_period
+      || now.gps_first_fix != old.gps_first_fix;
+#ifdef WITH_BRIDGE
+  const bool bridge_state = now.bridge_enabled != old.bridge_enabled;
+  const bool bridge = now.bridge_baud != old.bridge_baud || now.bridge_channel != old.bridge_channel
+      || strcmp(now.bridge_secret, old.bridge_secret) != 0;
+#endif
+
+  now = old;   // the parts of NodePrefs keep pointing at *_prefs, also in the copy
+
+  // Some settings are already in use when they are saved. The advert timers are not: they only
+  // restart after a save, so a failed one does not postpone the next advert.
+  if (tx_power) _callbacks->setTxPower(now.tx_power_dbm);
+  if (rx_gain) _callbacks->setRxBoostedGain(now.rx_boosted_gain);
+  if (fem_rx_gain) _board->handleCommand(now.radio_fem_rxgain ? "set radio.fem.rxgain on" : "set radio.fem.rxgain off", 0, tmp);
+  if (fem_tx_gain) _board->handleCommand(now.radio_fem_txgain ? "set radio.fem.txgain on" : "set radio.fem.txgain off", 0, tmp);
+  if (adc) _board->setAdcMultiplier(now.adc_multiplier);
+  if (gps) now.getGpsPrefs()->apply(*_sensors);
+  else now.getGpsPrefs()->applyGuardReference(*_sensors);
+#ifdef WITH_BRIDGE
+  if (bridge) _callbacks->restartBridge();
+  if (bridge_state) _callbacks->setBridgeState(now.bridge_enabled);
+#endif
+  now.clearDirty();   // the board commands mark their setting as changed
+}
+
+void CommonCLI::runCommand(uint32_t sender_timestamp, char* command, char* reply) {
     if (_prefs->getRadioPrefs()->handleCommand(command, sender_timestamp, reply)) {   // is a radio CLI command?
       if (_prefs->getRadioPrefs()->isDirty()) { savePrefs(); }
       return;
@@ -459,8 +491,10 @@ void CommonCLI::handleSetCmd(uint32_t sender_timestamp, char* command, char* rep
       strcpy(reply, "Error: interval range is 3-168 hours");
     } else {
       _prefs->flood_advert_interval = (uint8_t)(hours);
-      _callbacks->updateFloodAdvertTimer();
       savePrefs();
+      if (!_save_failed && _prefs->flood_advert_interval != _before.flood_advert_interval) {
+        _callbacks->updateFloodAdvertTimer();
+      }
       strcpy(reply, "OK");
     }
   } else if (memcmp(config, "advert.interval ", 16) == 0) {
@@ -469,8 +503,10 @@ void CommonCLI::handleSetCmd(uint32_t sender_timestamp, char* command, char* rep
       sprintf(reply, "Error: interval range is %d-240 minutes", MIN_LOCAL_ADVERT_INTERVAL);
     } else {
       _prefs->advert_interval = (uint8_t)(mins / 2);
-      _callbacks->updateAdvertTimer();
       savePrefs();
+      if (!_save_failed && _prefs->advert_interval != _before.advert_interval) {
+        _callbacks->updateAdvertTimer();
+      }
       strcpy(reply, "OK");
     }
   } else if (memcmp(config, "advert.loc ", 11) == 0) {
@@ -682,8 +718,8 @@ void CommonCLI::handleSetCmd(uint32_t sender_timestamp, char* command, char* rep
       sideDetSFs[num] = 0;
       if (_callbacks->configSideDetectors(sideDetSFs, num, _prefs->bw)) {
         for (int i = 0; i <= num; i++) _prefs->extra_sf[i] = sideDetSFs[i];
-        savePrefs();
-        sprintf(reply, "OK - extra SFs set");
+        // not part of the stored settings, so there is nothing to save
+        sprintf(reply, "OK - extra SFs set until reboot");
       } else {
         sprintf(reply, "Invalid extra SF config");
       }

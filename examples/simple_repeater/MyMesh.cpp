@@ -2,6 +2,7 @@
 #include <algorithm>
 #include <helpers/sensors/LPPDataHelpers.h>
 #include <helpers/UTF8Helpers.h>
+#include "TempRadioTimer.h"
 
 /* ------------------------------ Config -------------------------------- */
 
@@ -1155,6 +1156,9 @@ void MyMesh::begin(FILESYSTEM *fs) {
   if (_filter_prefs.advert_hours != 0 && !_advert_bloom.allocate(filterMillis())) {
     MESH_DEBUG_PRINTLN("filter advert: no memory for the advert table, interval disabled");
   }
+  // The one-time steps below compare and change node settings, so they wait until those can be read.
+  if (_cli.prefsReadFailed()) _filter_prefs.readFailed = true;
+
   _filter_prefs.applyFloodMaxAdvert(_fs, _prefs.flood_max_advert,
                                     [this]() { return _cli.savePrefs(_fs); });
 #if defined(CUSTOM_STM32WLX_WRAPPER_BUILD)
@@ -1724,20 +1728,16 @@ void MyMesh::loop() {
     updateAdvertTimer(); // schedule next local advert
   }
 
-  if (set_radio_at && millisHasNowPassed(set_radio_at) && _radio->tryBeginMaintenance()) {
-    // Keep an expired timer pending until the wrapper reserves a quiet radio.
-    radio_driver.setParams(pending_freq, pending_bw, pending_sf, pending_cr);
-    _radio->endMaintenancePreservingRx();
-    set_radio_at = 0;
-    MESH_DEBUG_PRINTLN("Temp radio params");
-  }
-
-  if (revert_radio_at && millisHasNowPassed(revert_radio_at) && _radio->tryBeginMaintenance()) {
-    radio_driver.setParams(_prefs.freq, _prefs.bw, _prefs.sf, _prefs.cr);
-    _radio->endMaintenancePreservingRx();
-    revert_radio_at = 0;
-    MESH_DEBUG_PRINTLN("Radio params restored");
-  }
+  savemesh::runTempRadioTimers(set_radio_at, revert_radio_at, *_radio,
+    [this](unsigned long at) { return millisHasNowPassed(at); },
+    [this]() {
+      radio_driver.setParams(pending_freq, pending_bw, pending_sf, pending_cr);
+      MESH_DEBUG_PRINTLN("Temp radio params");
+    },
+    [this]() {
+      radio_driver.setParams(_prefs.freq, _prefs.bw, _prefs.sf, _prefs.cr);
+      MESH_DEBUG_PRINTLN("Radio params restored");
+    });
 
   // millis timer first: with an RTC chip every getCurrentTime() is an I2C transaction
   if (millisHasNowPassed(next_sensor_read)) {
@@ -1819,8 +1819,13 @@ void MyMesh::loop() {
 
 // To check if there is pending work
 bool MyMesh::hasPendingWork() const {
+  if (isAGCResetRetryPending()) return true;   // a failed AGC reset is tried again within seconds
 #if defined(WITH_BRIDGE)
   if (bridge.isRunning()) return true;  // bridge needs WiFi radio, can't sleep
 #endif
+  // Work that would run late if the CPU slept through its deadline.
+  const uint32_t now = _ms->getMillis();
+  if (savemesh::dueBeforeNextWake(set_radio_at, now) || savemesh::dueBeforeNextWake(revert_radio_at, now)) return true;
+  if (_mgr->getInboundTotal() > 0) return true;   // packets held back by rxdelay
   return _mgr->getOutboundTotal() > 0;
 }

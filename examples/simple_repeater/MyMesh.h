@@ -42,6 +42,7 @@
 #include "ForwardFilter.h"
 #include "RepeaterPrefsPolicy.h"
 #include "CliParse.h"
+#include "SleepPolicy.h"
 
 #ifdef WITH_BRIDGE
 extern AbstractBridge* bridge;

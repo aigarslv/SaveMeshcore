@@ -141,8 +141,9 @@ bool CommonRadioPrefs::handleCommand(const char* command, uint32_t sender_timest
   }
   if (memcmp(command, "set radio.rxgain ", 17) == 0) {
     bool enabled = memcmp(&command[17], "on", 2) == 0;
-    setRxGain(enabled);
     if (radio_driver.setRxBoostedGainMode(enabled)) {
+      // The caller saves dirty prefs, so keep a refused or unchanged value out of flash.
+      if ((getRxGain() != 0) != enabled) setRxGain(enabled);
       strcpy(reply, "OK");
     } else {
       strcpy(reply, "Error: unsupported");

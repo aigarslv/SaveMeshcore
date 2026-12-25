@@ -43,7 +43,7 @@ Changes since v1.19.6. This version is based on MeshCore v1.19.0. Download it fr
 - nRF52: 90 second watchdog that restarts a hung repeater.
 - nRF52: the clock no longer jumps 28 hours after 48.5 days of uptime. Bridges use the same clock.
 - ESP32: powersaving keeps working after 24.9 days of uptime.
-- SenseCAP Solar: at a battery voltage below about 3.3 V it stays off until the battery has charged. Not suitable for LiFePO4, LTO or sodium-ion batteries.
+- SenseCAP Solar: if the battery is below about 3.3 V when it starts, it stays off until the battery has charged. The voltage is checked only at startup, not while running, and not when external power is connected. Not suitable for LiFePO4, LTO or sodium-ion batteries.
 
 **Power and flash wear**
 
