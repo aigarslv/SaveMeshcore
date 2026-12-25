@@ -49,10 +49,12 @@ These apply to fresh installs. A node that already has saved settings keeps them
 
 | Setting | SaveMeshcore default | Stock default |
 | --- | --- | --- |
-| `radio` | `869.618,62.5,8,5` | `869.618,62.5,8,5` |
+| `radio` | `869.618,62.5,8,8` | `869.618,62.5,8,5` |
 | `agc.reset.interval` | `500` | `0` (off) |
 | `flood.advert.interval` | `49` | `47` |
 | `powersaving` | `on` on nRF52; `off` elsewhere, including ESP32 | `off` |
+
+The fresh radio preset is equivalent to `set radio 869.618,62.5,8,8`. Loading saved node settings happens after these defaults are initialized, so an existing radio preset wins.
 
 ## AGC reset
 

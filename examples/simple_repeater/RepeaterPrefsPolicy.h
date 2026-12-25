@@ -14,7 +14,7 @@ constexpr uint8_t MIN_FLOOD_ADVERT_INTERVAL = 47;
 constexpr uint8_t MAX_FLOOD_ADVERT_INTERVAL = 168;
 constexpr uint8_t DEFAULT_FLOOD_ADVERT_INTERVAL = 49;   // hours
 constexpr uint16_t DEFAULT_AGC_RESET_SECS = 500;        // stored in units of 4 seconds
-constexpr uint8_t DEFAULT_LORA_CR = 5;
+constexpr uint8_t DEFAULT_LORA_CR = 8;
 
 inline bool powersavingDefault(bool is_nrf52) {
   return is_nrf52;
