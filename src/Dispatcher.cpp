@@ -138,7 +138,9 @@ void Dispatcher::loop() {
   }
 
   int agc_reset_interval = getAGCResetInterval();
-  if (agc_reset_interval <= 0) agc_reset_retry_pending = false;
+  if (agc_reset_interval <= 0) {
+    agc_retry::clear(agc_reset_failure_count, agc_reset_retry_pending);
+  }
   if (agc_reset_interval > 0 && millisHasNowPassed(next_agc_reset_time)) {
     unsigned long now = _ms->getMillis();
     bool hearing = last_rx_good_time != 0
@@ -164,9 +166,13 @@ void Dispatcher::loop() {
     }
 
     if (reset_result == AGCResetResult::SUCCEEDED) {
-      agc_reset_retry_pending = false;
+      agc_retry::clear(agc_reset_failure_count, agc_reset_retry_pending);
     } else if (reset_result == AGCResetResult::FAILED) {
-      agc_reset_retry_pending = true;
+      agc_reset_retry_pending = agc_retry::noteFailure(agc_reset_failure_count);
+      if (!agc_reset_retry_pending) {
+        // An exhausted failure cycle returns to the normal quiet-channel policy.
+        last_agc_reset_time = now ? now : 1;
+      }
     }
     next_agc_reset_time = futureMillis(
         agc_retry::nextDelay(agc_reset_retry_pending, agc_reset_interval));
