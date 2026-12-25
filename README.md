@@ -8,6 +8,22 @@ SaveMeshcore is for **repeater firmware only**. Most changes are in `examples/si
 
 The filter commands are available only in repeater firmware. Changes are saved immediately and remain active after reboot; the one exception is turning `filter advert` back on after `0`, which takes effect after a reboot. Run a command without a value to show its current state.
 
+### Tested hardware
+
+SaveMeshcore releases are tested on:
+
+- RAK4631
+- RAK 1W (RAK3401 with RAK13302)
+- ProMicro DIY
+- Faketec
+- GAT562 30S
+- SenseCAP Solar P1
+- Heltec T114
+- Heltec T096
+- E22P radio module
+
+Firmware for other boards is built by the same release process.
+
 ### What's new in v1.19.7
 
 Changes since v1.19.6. This version is based on MeshCore v1.19.0. Download it from the [release page](https://github.com/aigarslv/SaveMeshcore/releases/tag/repeater-v1.19.7-savemesh).
