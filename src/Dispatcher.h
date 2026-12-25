@@ -69,17 +69,6 @@ public:
 
   virtual void resetAGC() { }
 
-  /**
-   * \brief Atomically reserve an idle radio for runtime maintenance.
-   * \returns true when maintenance may proceed. The caller must then call endMaintenance().
-   */
-  virtual bool tryBeginMaintenance() { return false; }
-
-  /**
-   * \brief Release a successful runtime-maintenance reservation.
-   */
-  virtual void endMaintenance() { }
-
   virtual bool isInRecvMode() const = 0;
 
   /**

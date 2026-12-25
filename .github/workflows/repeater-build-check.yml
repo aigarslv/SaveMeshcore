@@ -34,7 +34,6 @@ jobs:
           - meshnology_w12_repeater     # LED
           - LilyGo_T-Echo_Card_repeater # nRF52, NeoPixel
           - Tenstar_C3_sx1262_repeater  # ESP32-C3, NeoPixel TX LED
-          - Tenstar_C3_sx1268_repeater  # ESP32-C3, SX1268 retune build coverage
           - Heltec_t114_repeater        # nRF52, active-low TX LED
           - ikoka_nano_nrf_22dbm_repeater # nRF52, active-low LED
           - ThinkNode_M5_Repeater       # ESP32-S3, TX LED on I2C expander
