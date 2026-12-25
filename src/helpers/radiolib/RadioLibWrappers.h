@@ -78,7 +78,7 @@ public:
   int getNoiseFloor() const override { return _noise_floor; }
   void triggerNoiseFloorCalibrate(int threshold) override;
   void setCADEnabled(bool enable) override { _cad_enabled = enable; }
-  bool resetAGC() override;
+  mesh::AGCResetResult resetAGC() override;
 
   void loop() override;
 

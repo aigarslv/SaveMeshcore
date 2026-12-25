@@ -71,12 +71,12 @@ bool RadioLibWrapper::doResetAGC() {
   return _radio->sleep() == RADIOLIB_ERR_NONE;  // warm sleep to reset analog frontend
 }
 
-bool RadioLibWrapper::resetAGC() {
-  if (!tryBeginMaintenance()) return false;
+mesh::AGCResetResult RadioLibWrapper::resetAGC() {
+  if (!tryBeginMaintenance()) return mesh::AGCResetResult::DEFERRED;
 
   bool success = doResetAGC();
   endMaintenancePreservingRx();
-  if (!success) return false;
+  if (!success) return mesh::AGCResetResult::FAILED;
 
   // Reset noise floor sampling so it reconverges from scratch.
   // Without this, a stuck _noise_floor of -120 makes the sampling threshold
@@ -85,7 +85,7 @@ bool RadioLibWrapper::resetAGC() {
   _noise_floor = 0;
   _num_floor_samples = 0;
   _floor_sample_sum = 0;
-  return true;
+  return mesh::AGCResetResult::SUCCEEDED;
 }
 
 void RadioLibWrapper::loop() {
