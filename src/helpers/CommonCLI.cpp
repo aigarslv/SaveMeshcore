@@ -9,6 +9,9 @@
 #define BRIDGE_MAX_BAUD 115200
 #endif
 
+// tempradio times are kept in signed 32-bit milliseconds, and the change starts after 2 seconds.
+#define MAX_TEMP_RADIO_MINS  ((INT32_MAX - 2000) / (60 * 1000))
+
 // Believe it or not, this std C function is busted on some platforms!
 static uint32_t _atoi(const char* sp) {
   uint32_t n = 0;
@@ -251,10 +254,12 @@ void CommonCLI::runCommand(uint32_t sender_timestamp, char* command, char* reply
       float bw    = num > 1 ? strtof(parts[1], nullptr) : 0.0f;
       uint8_t sf  = num > 2 ? atoi(parts[2]) : 0;
       uint8_t cr  = num > 3 ? atoi(parts[3]) : 0;
-      int temp_timeout_mins  = num > 4 ? atoi(parts[4]) : 0;
-      if (freq >= 150.0f && freq <= 2500.0f && sf >= 5 && sf <= 12 && cr >= 5 && cr <= 8 && bw >= 7.0f && bw <= 500.0f && temp_timeout_mins > 0) {
+      long temp_timeout_mins  = num > 4 ? strtol(parts[4], nullptr, 10) : 0;
+      if (temp_timeout_mins > MAX_TEMP_RADIO_MINS) {
+        sprintf(reply, "Error, max %d mins", (int)MAX_TEMP_RADIO_MINS);
+      } else if (freq >= 150.0f && freq <= 2500.0f && sf >= 5 && sf <= 12 && cr >= 5 && cr <= 8 && bw >= 7.0f && bw <= 500.0f && temp_timeout_mins > 0) {
         _callbacks->applyTempRadioParams(freq, bw, sf, cr, temp_timeout_mins);
-        sprintf(reply, "OK - temp params for %d mins", temp_timeout_mins);
+        sprintf(reply, "OK - temp params for %d mins", (int)temp_timeout_mins);
       } else {
         strcpy(reply, "Error, invalid params");
       }
