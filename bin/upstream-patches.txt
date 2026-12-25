@@ -29,3 +29,7 @@ cryptocell-sleep|41|43036b697d4ab05838537d064888d2cb19da379f|-|-|-|src/helpers/N
 safe-node-prefs|49|a53f756b3c150ab696a1288291d576d6292a8196 cc83a5f1d4cb7d0e0024d3fb6eb0a456ea478727 46346c76597dedc7cb8c50ffb862c381ad40e68e|-|-|#3763|src/helpers/AtomicFile.h::namespace AtomicFile|auto|Keep the stored node settings when a save is interrupted or fails
 timed-work-sleep|49|418e11cc637b94ef4bce75d27884ea2af51982cb|-|-|-|src/Dispatcher.h::getInboundTotal|auto|Do not sleep past a tempradio change or a delayed received packet
 rxgain-save|49|a19bdf166dd7ecdad626e4f19147fc4127238103|-|-|-|-|auto|Save radio.rxgain only when the radio accepts it
+tempradio-limit|50|0c4888659d25107fe19acd81ee1766e26feea984|-|-|-|-|auto|Reject tempradio times that the timer cannot hold
+cli-line-length|50|52497784837e27328790e209887fae12157b918e|-|-|-|-|auto|Reject CLI lines that are too long to parse
+telemetry-delta-check|50|c49c64d549d6280b1de06848e8efc276cd4479f1|-|-|-|-|auto|Check a telemetry subscription's delta list
+request-length|50|f300cd47fb5ba82ab70a7ccb1e54f3c9c49b00d8|-|-|-|-|auto|Check request length
