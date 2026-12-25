@@ -2,8 +2,7 @@
 
 #include "CustomSX1262.h"
 #include "RadioLibWrappers.h"
-#include "SX126xRxCheck.h"
-#include "SX126xSafeResetAGC.h"
+#include "SX126xResetPolicy.h"
 
 #ifndef USE_SX1262
 #define USE_SX1262
@@ -33,7 +32,6 @@ public:
   bool isReceivingPacket() override { 
     return ((CustomSX1262 *)_radio)->isReceiving();
   }
-  bool isRxStopped() override { return sx126xRxStopped((SX126x *)_radio); }
   float getCurrentRSSI() override {
     return ((CustomSX1262 *)_radio)->getRSSI(false);
   }
@@ -60,7 +58,7 @@ public:
   }
 
   bool doResetAGC() override {
-    return sx126xSafeResetAGC((SX126x *)_radio, requestedRxBoostedGainMode(),
-                              shouldApplyAgcLockupPatch());
+    return resetSX126xAGC((SX126x *)_radio, requestedRxBoostedGainMode(),
+                          shouldApplyAgcLockupPatch());
   }
 };
