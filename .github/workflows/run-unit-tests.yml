@@ -28,7 +28,7 @@ jobs:
         run: pio test -e native_savemesh_cli -vv
 
       - name: Run Unit Tests
-        run: pio test -e native -e native_kiss_modem -e native_savemesh -e native_savemesh_prefs -e native_savemesh_policy -vv
+        run: pio test -e native -e native_kiss_modem -e native_savemesh -e native_savemesh_mesh -e native_savemesh_prefs -e native_savemesh_policy -vv
 
       - name: Upload Test Results
         # Upload test results even if the test step failed.
