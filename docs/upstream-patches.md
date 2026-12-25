@@ -43,11 +43,11 @@ The check finds the same commits, issue and pull request numbers, and a few know
 | `retune` | #37 | Restart receive after a radio setting change | on `dev` |
 | `gat562-power` | #37 | GAT562 30S GPS and radio power | on `dev` |
 | `rak4631-leds` | #37 | RAK4631 LEDs off after shutdown | on `dev` |
-| `agc-bit-sx1268` | #37 | 0x8B5 receiver fix on SX1268 and LLCC68 | only here |
-| `quiet-agc-reset` | #38 | AGC reset only on a quiet channel | MeshCore PR 3752, not merged |
-| `safe-agc-reset` | #38 | AGC reset checks wake-up and waits for calibration | MeshCore PRs 3749 and 4068, not merged |
-| `radio-maintenance` | #39 | Catch missed radio interrupts, restart a stopped receiver | only here |
-| `rtc-reads` | #35 | Read the RTC once a minute | issue 4165 |
+| `quiet-agc-reset` | #38 | AGC reset only on a quiet channel | MeshCore PR 3752, manual review required |
+| `agc-reset-result` | #38 | Record AGC maintenance only after a completed reset | only here |
+| `safe-agc-reset` | #38 | AGC reset checks wake-up and waits for calibration | MeshCore PRs 3749 and 4068, manual review required |
+| `radio-maintenance` | #39 | Catch missed radio interrupts; same-wake ESP32 stopped-RX confirmation | only here |
+| `rtc-reads` | #35 | Read the RTC only when periodic telemetry has a subscriber | issue 4165 |
 | `esp32-sleep` | #36 | ESP32 powersaving keeps working after 24.9 days | only here |
 | `sensecap-boot-lock` | #40 | SenseCAP Solar low-voltage boot lock | MeshCore PR 4004, not merged |
 | `cryptocell-sleep` | #41 | nRF52 clears the CryptoCell interrupt before sleep | only here |
