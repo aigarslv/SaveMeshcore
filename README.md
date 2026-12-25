@@ -8,6 +8,50 @@ SaveMeshcore is for **repeater firmware only**. Most changes are in `examples/si
 
 The filter commands are available only in repeater firmware. Changes are saved immediately and remain active after reboot; the one exception is turning `filter advert` back on after `0`, which takes effect after a reboot. Run a command without a value to show its current state.
 
+### What's new in v1.19.7
+
+Changes since v1.19.6. This version is based on MeshCore v1.19.0. Download it from the [release page](https://github.com/aigarslv/SaveMeshcore/releases/tag/repeater-v1.19.7-savemesh).
+
+**Updating:** a repeater that already has saved settings keeps them. The new defaults below apply to fresh installs only.
+
+**Radio**
+
+- SX1262, SX1268 and LLCC68: receiver fix (register 0x8B5) against the radio going deaf.
+- AGC reset runs only when the channel is quiet, checks that it worked and keeps the boosted receive gain.
+- The repeater restarts a receiver that has stopped and catches missed radio interrupts.
+- A radio setting change restarts receiving correctly, and the transmit airtime budget refills fully.
+- STM32WL boards: `radio.rxgain` now works. It is switched on once at the first start after this update; you can turn it off afterwards.
+
+**Reliability**
+
+- nRF52: 90 second watchdog that restarts a hung repeater.
+- nRF52: the clock no longer jumps 28 hours after 48.5 days of uptime. Bridges use the same clock.
+- ESP32: powersaving keeps working after 24.9 days of uptime.
+- SenseCAP Solar: at a battery voltage below about 3.3 V it stays off until the battery has charged. Not suitable for LiFePO4, LTO or sodium-ion batteries.
+
+**Power and flash wear**
+
+- nRF52: a pending CryptoCell interrupt no longer prevents low-power sleep.
+- GAT562 30S: GPS and radio are powered down when not in use. RAK4631: LEDs stay off after shutdown.
+- Fewer clock reads, and no flash write when a login changes nothing.
+
+**New defaults for fresh installs**
+
+- Coding rate 8 instead of 5, AGC reset every 500 seconds, a flood advert every 49 hours instead of 47, and powersaving on (nRF52 and ESP32, except bridge builds).
+- To use them on a repeater that already has saved settings, run these commands. Leave out the `set radio` line if your mesh uses a different radio preset.
+
+```text
+set radio 869.618,62.5,8,8
+set agc.reset.interval 500
+set flood.advert.interval 49
+powersaving on
+reboot
+```
+
+**Boards**
+
+- No firmware for the LilyGo T3 STM32 and the Wio-E5 mini any more, because their flash memory is almost full. They can stay on v1.19.6.
+
 ### Enforced repeater settings
 
 SaveMeshcore keeps these safety settings within fixed limits. On every boot, an older or manually edited value outside the policy is repaired and saved before the radio and advertisement timers start. A CLI command outside the allowed range is rejected without changing the setting.
@@ -151,7 +195,7 @@ The check runs only for group packets whose hash byte is `0x11`. Every other pac
 
 ### Firmware releases
 
-Ready-to-flash firmware for every repeater board except the LilyGo T3 STM32 and the Wio-E5 mini, which have too little flash memory, is published on the [Releases page](https://github.com/aigarslv/SaveMeshcore/releases). Release tags have the form `repeater-vX.Y.Z-savemesh`. The version number is SaveMeshcore's own, and the release notes name the official MeshCore version it is based on: for example `repeater-v1.19.6-savemesh` is based on MeshCore v1.19.0. Published tags are never moved.
+Ready-to-flash firmware for every repeater board except the LilyGo T3 STM32 and the Wio-E5 mini, which have too little flash memory, is published on the [Releases page](https://github.com/aigarslv/SaveMeshcore/releases). Release tags have the form `repeater-vX.Y.Z-savemesh`. The version number is SaveMeshcore's own, and the release notes name the official MeshCore version it is based on: for example `repeater-v1.19.7-savemesh` is based on MeshCore v1.19.0. Published tags are never moved.
 
 Releases are made manually. Pushing a release tag builds the firmware for all of these boards, and the release is published only after all of them build and the files are verified. A failed or interrupted release stays in draft state and can be re-run for the same tag.
 
