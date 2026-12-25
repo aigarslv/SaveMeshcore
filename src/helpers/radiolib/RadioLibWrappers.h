@@ -25,7 +25,7 @@ protected:
   bool _rx_stopped_seen;
 
   void idle();
-  void startRecv();
+  void startRecv(bool preserve_interrupt = false);
   float packetScoreInt(float snr, int sf, int packet_len);
   void checkReceiver();
   virtual bool isReceivingPacket() =0;

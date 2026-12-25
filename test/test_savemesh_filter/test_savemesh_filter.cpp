@@ -21,6 +21,10 @@ TEST(RadioMaintenancePolicy, PreservesInterruptWhenCancellingOrFinishing) {
   EXPECT_TRUE(radio_state::isMaintenance(radio_state::MAINTENANCE | radio_state::INT_READY));
   EXPECT_FALSE(radio_state::isMaintenance(radio_state::RX | radio_state::INT_READY));
 
+  EXPECT_EQ(radio_state::preserveRxDone(radio_state::MAINTENANCE, false),
+            radio_state::MAINTENANCE);
+  EXPECT_EQ(radio_state::preserveRxDone(radio_state::MAINTENANCE, true),
+            radio_state::MAINTENANCE | radio_state::INT_READY);
   EXPECT_EQ(radio_state::cancelMaintenance(radio_state::MAINTENANCE, radio_state::RX),
             radio_state::RX);
   EXPECT_EQ(radio_state::cancelMaintenance(radio_state::MAINTENANCE | radio_state::INT_READY,
@@ -36,6 +40,29 @@ TEST(ReceiverRecoveryPolicy, RequiresTwoStoppedModeReads) {
   EXPECT_FALSE(radio_recovery::stoppedReceiverConfirmed(false, true));
   EXPECT_FALSE(radio_recovery::stoppedReceiverConfirmed(true, false));
   EXPECT_TRUE(radio_recovery::stoppedReceiverConfirmed(true, true));
+}
+
+TEST(RadioMaintenancePolicy, CancelsForSoftwareOrHardwareReceiveState) {
+  EXPECT_TRUE(radio_state::isIrqAsserted(1));
+  EXPECT_FALSE(radio_state::isIrqAsserted(0));
+  EXPECT_FALSE(radio_state::isIrqAsserted(-1));
+
+  EXPECT_FALSE(radio_state::shouldCancelMaintenance(radio_state::MAINTENANCE, false, false));
+  EXPECT_TRUE(radio_state::shouldCancelMaintenance(radio_state::MAINTENANCE, true, false));
+  EXPECT_TRUE(radio_state::shouldCancelMaintenance(radio_state::MAINTENANCE, false, true));
+  EXPECT_TRUE(radio_state::shouldCancelMaintenance(
+      radio_state::MAINTENANCE | radio_state::INT_READY, false, false));
+}
+
+TEST(RadioMaintenancePolicy, ResumesOnlyWithoutPendingInterrupt) {
+  uint8_t finished = radio_state::finishMaintenance(radio_state::MAINTENANCE);
+  EXPECT_TRUE(radio_state::shouldResumeReceive(finished));
+  EXPECT_EQ(radio_state::receiveStarted(finished), radio_state::RX);
+
+  finished = radio_state::finishMaintenance(radio_state::MAINTENANCE |
+                                             radio_state::INT_READY);
+  EXPECT_FALSE(radio_state::shouldResumeReceive(finished));
+  EXPECT_EQ(radio_state::receiveStarted(finished), radio_state::INT_READY);
 }
 
 static Packet packet(uint8_t route, uint8_t type, uint8_t hash_size = 1, uint8_t hops = 0) {
