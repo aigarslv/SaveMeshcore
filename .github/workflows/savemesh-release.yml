@@ -91,8 +91,8 @@ jobs:
         shell: bash
         env:
           # Boards left out of releases, separated by spaces.
-          # LilyGo_T3_STM32: its 224 KB of flash is almost full.
-          SKIPPED_TARGETS: LilyGo_T3_STM32_repeater
+          # Both boards have 224 KB of flash for the firmware, and it is almost full.
+          SKIPPED_TARGETS: LilyGo_T3_STM32_repeater wio-e5-mini_repeater
         run: |
           set -euo pipefail
           targets=$(bash build.sh get-repeater-firmwares-to-build \

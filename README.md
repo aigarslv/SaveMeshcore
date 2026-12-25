@@ -151,7 +151,7 @@ The check runs only for group packets whose hash byte is `0x11`. Every other pac
 
 ### Firmware releases
 
-Ready-to-flash firmware for every repeater board except the LilyGo T3 STM32, which has too little flash memory, is published on the [Releases page](https://github.com/aigarslv/SaveMeshcore/releases). Release tags have the form `repeater-vX.Y.Z-savemesh`. The version number is SaveMeshcore's own, and the release notes name the official MeshCore version it is based on: for example `repeater-v1.19.6-savemesh` is based on MeshCore v1.19.0. Published tags are never moved.
+Ready-to-flash firmware for every repeater board except the LilyGo T3 STM32 and the Wio-E5 mini, which have too little flash memory, is published on the [Releases page](https://github.com/aigarslv/SaveMeshcore/releases). Release tags have the form `repeater-vX.Y.Z-savemesh`. The version number is SaveMeshcore's own, and the release notes name the official MeshCore version it is based on: for example `repeater-v1.19.6-savemesh` is based on MeshCore v1.19.0. Published tags are never moved.
 
 Releases are made manually. Pushing a release tag builds the firmware for all of these boards, and the release is published only after all of them build and the files are verified. A failed or interrupted release stays in draft state and can be re-run for the same tag.
 

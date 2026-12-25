@@ -2,9 +2,14 @@
 #define RADIOLIB_STATIC_ONLY 1
 #include "RadioLibWrappers.h"
 #include "RadioStatePolicy.h"
+#include "ReceiverRecoveryPolicy.h"
 
 #define NUM_NOISE_FLOOR_SAMPLES  64
 #define SAMPLING_THRESHOLD  14
+#define RX_CHECK_INTERVAL_MILLIS  1000
+#if defined(ESP32)
+  #define ESP32_RX_CONFIRM_DELAY_MILLIS  10
+#endif
 
 static volatile uint8_t state = radio_state::IDLE;
 
@@ -32,6 +37,8 @@ void RadioLibWrapper::begin() {
   _noise_floor = 0;
   _threshold = 0;
   _cad_enabled = false;
+  _last_rx_check = millis();
+  _rx_stopped_seen = false;
 
   // start average out some samples
   _num_floor_samples = 0;
@@ -75,7 +82,8 @@ mesh::AGCResetResult RadioLibWrapper::resetAGC() {
   if (!tryBeginMaintenance()) return mesh::AGCResetResult::DEFERRED;
 
   bool success = doResetAGC();
-  endMaintenancePreservingRx();
+  // A reset invalidates a completed receive buffer even when the reset reports failure.
+  endMaintenanceDiscardingRx();
   if (!success) return mesh::AGCResetResult::FAILED;
 
   // Reset noise floor sampling so it reconverges from scratch.
@@ -88,7 +96,57 @@ mesh::AGCResetResult RadioLibWrapper::resetAGC() {
   return mesh::AGCResetResult::SUCCEEDED;
 }
 
+// Recover an edge-triggered RX_DONE that the MCU missed, or an SX126x that left Rx.
+void RadioLibWrapper::checkReceiver() {
+  if (state != radio_state::RX) {
+    _rx_stopped_seen = false;
+    return;
+  }
+  uint32_t now = millis();
+  if (now - _last_rx_check < RX_CHECK_INTERVAL_MILLIS) return;
+  _last_rx_check = now;
+
+  if (_radio->checkIrq(RADIOLIB_IRQ_RX_DONE) > 0) {
+    MESH_DEBUG_PRINTLN("RadioLibWrapper: missed RX_DONE interrupt");
+    setFlag();
+    return;
+  }
+
+  bool stopped = isRxStopped();
+#if defined(ESP32)
+  _rx_stopped_seen = false;
+  if (stopped) {
+    delay(ESP32_RX_CONFIRM_DELAY_MILLIS);
+    if (state != radio_state::RX) return;
+    if (_radio->checkIrq(RADIOLIB_IRQ_RX_DONE) > 0) {
+      setFlag();
+      return;
+    }
+    bool second_stopped = isRxStopped();
+    if (state != radio_state::RX) return;
+    if (_radio->checkIrq(RADIOLIB_IRQ_RX_DONE) > 0) {
+      setFlag();
+      return;
+    }
+    stopped = radio_recovery::stoppedReceiverConfirmed(stopped, second_stopped);
+  }
+  if (stopped) {
+    MESH_DEBUG_PRINTLN("RadioLibWrapper: radio left Rx, restarting it");
+    idle();
+  }
+#else
+  if (stopped && _rx_stopped_seen) {
+    MESH_DEBUG_PRINTLN("RadioLibWrapper: radio left Rx, restarting it");
+    idle();
+    stopped = false;
+  }
+  _rx_stopped_seen = stopped;
+#endif
+}
+
 void RadioLibWrapper::loop() {
+  checkReceiver();
+
   if (state == radio_state::RX && _num_floor_samples < NUM_NOISE_FLOOR_SAMPLES) {
     if (!isReceivingPacket()) {
       int rssi = getCurrentRSSI();

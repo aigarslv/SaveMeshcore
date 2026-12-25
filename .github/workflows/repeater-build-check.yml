@@ -25,7 +25,6 @@ jobs:
           - RAK_4631_repeater_ethernet  # nRF52 + Ethernet
           - PicoW_repeater              # RP2040
           - wio-e5_repeater             # STM32WL, flash headroom checked
-          - wio-e5-mini_repeater        # STM32WL, flash headroom checked
           - RAK_3x72_repeater           # STM32WL, flash headroom checked
           - Tiny_Relay_repeater         # STM32WL, flash headroom checked
           - nucleo_wl55jc_repeater      # STM32WL, flash headroom checked
@@ -65,7 +64,6 @@ jobs:
       - name: Check STM32WL flash headroom
         if: >-
           matrix.environment == 'wio-e5_repeater' ||
-          matrix.environment == 'wio-e5-mini_repeater' ||
           matrix.environment == 'RAK_3x72_repeater' ||
           matrix.environment == 'Tiny_Relay_repeater' ||
           matrix.environment == 'nucleo_wl55jc_repeater'
