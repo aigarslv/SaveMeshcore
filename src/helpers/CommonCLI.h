@@ -348,12 +348,14 @@ class CommonCLI {
   char tmp[PRV_KEY_SIZE*2 + 4];
   node_prefs_file::LoadResult _prefs_load = node_prefs_file::LoadResult::MISSING;
   bool _save_failed = false;
+  NodePrefs _before;   // the settings before the current command, a member to keep it off the small stacks
 
   mesh::RTCClock* getRTCClock() { return _rtc; }
   void savePrefs();
   bool loadPrefsInt(FILESYSTEM* _fs, const char* filename);
 
   void runCommand(uint32_t sender_timestamp, char* command, char* reply);
+  void undoCommand();
 
   void handleRegionCmd(char* command, char* reply);
   void handleGetCmd(uint32_t sender_timestamp, char* command, char* reply);
