@@ -2,10 +2,66 @@
 
 #include "ForwardFilter.h"
 #include "RepeaterPrefsPolicy.h"
+#include "helpers/radiolib/RadioStatePolicy.h"
 #include "ChannelMatch.h"
 #include "CliParse.h"
 
 using namespace mesh;
+
+TEST(RadioMaintenancePolicy, ReservesOnlyIdleOrQuietReceiveState) {
+  for (uint16_t state = 0; state <= UINT8_MAX; state++) {
+    bool expected = state == radio_state::IDLE || state == radio_state::RX;
+    EXPECT_EQ(radio_state::canBeginMaintenance(state), expected) << state;
+  }
+}
+
+TEST(RadioMaintenancePolicy, PreservesInterruptWhenCancellingOrFinishing) {
+  EXPECT_TRUE(radio_state::isMaintenance(radio_state::MAINTENANCE));
+  EXPECT_TRUE(radio_state::isMaintenance(radio_state::MAINTENANCE | radio_state::INT_READY));
+  EXPECT_FALSE(radio_state::isMaintenance(radio_state::RX | radio_state::INT_READY));
+
+  EXPECT_EQ(radio_state::preserveRxDone(radio_state::MAINTENANCE, false),
+            radio_state::MAINTENANCE);
+  EXPECT_EQ(radio_state::preserveRxDone(radio_state::MAINTENANCE, true),
+            radio_state::MAINTENANCE | radio_state::INT_READY);
+  EXPECT_EQ(radio_state::cancelMaintenance(radio_state::MAINTENANCE, radio_state::RX),
+            radio_state::RX);
+  EXPECT_EQ(radio_state::cancelMaintenance(radio_state::MAINTENANCE | radio_state::INT_READY,
+                                           radio_state::RX),
+            radio_state::RX | radio_state::INT_READY);
+  EXPECT_EQ(radio_state::finishMaintenancePreservingRx(radio_state::MAINTENANCE), radio_state::IDLE);
+  EXPECT_EQ(radio_state::finishMaintenancePreservingRx(radio_state::MAINTENANCE | radio_state::INT_READY),
+            radio_state::INT_READY);
+}
+
+TEST(RadioMaintenancePolicy, CompletionPoliciesTreatPendingRxDifferently) {
+  uint8_t pending = radio_state::MAINTENANCE | radio_state::INT_READY;
+  EXPECT_EQ(radio_state::finishMaintenancePreservingRx(pending), radio_state::INT_READY);
+  EXPECT_EQ(radio_state::finishMaintenanceDiscardingRx(pending), radio_state::IDLE);
+}
+
+TEST(RadioMaintenancePolicy, CancelsForSoftwareOrHardwareReceiveState) {
+  EXPECT_TRUE(radio_state::isIrqAsserted(1));
+  EXPECT_FALSE(radio_state::isIrqAsserted(0));
+  EXPECT_FALSE(radio_state::isIrqAsserted(-1));
+
+  EXPECT_FALSE(radio_state::shouldCancelMaintenance(radio_state::MAINTENANCE, false, false));
+  EXPECT_TRUE(radio_state::shouldCancelMaintenance(radio_state::MAINTENANCE, true, false));
+  EXPECT_TRUE(radio_state::shouldCancelMaintenance(radio_state::MAINTENANCE, false, true));
+  EXPECT_TRUE(radio_state::shouldCancelMaintenance(
+      radio_state::MAINTENANCE | radio_state::INT_READY, false, false));
+}
+
+TEST(RadioMaintenancePolicy, ResumesOnlyWithoutPendingInterrupt) {
+  uint8_t finished = radio_state::finishMaintenancePreservingRx(radio_state::MAINTENANCE);
+  EXPECT_TRUE(radio_state::shouldResumeReceive(finished));
+  EXPECT_EQ(radio_state::receiveStarted(finished), radio_state::RX);
+
+  finished = radio_state::finishMaintenancePreservingRx(radio_state::MAINTENANCE |
+                                             radio_state::INT_READY);
+  EXPECT_FALSE(radio_state::shouldResumeReceive(finished));
+  EXPECT_EQ(radio_state::receiveStarted(finished), radio_state::INT_READY);
+}
 
 static Packet packet(uint8_t route, uint8_t type, uint8_t hash_size = 1, uint8_t hops = 0) {
   Packet p{};
@@ -159,6 +215,10 @@ struct TestPrefs {
   uint8_t loop_detect;
   uint8_t advert_interval;
   uint8_t flood_advert_interval;
+  uint8_t agc_reset_interval = 0;
+  uint8_t powersaving_enabled = 0;
+  uint8_t cr = 0;
+  uint8_t rx_boosted_gain = 0;
 };
 
 TEST(RepeaterPrefsPolicy, LeavesAllowedValuesUnchanged) {
@@ -197,6 +257,59 @@ TEST(RepeaterPrefsPolicy, RepairsEveryStoredByteValue) {
     p.flood_advert_interval = value;
     savemesh::repair(p);
     EXPECT_EQ(p.flood_advert_interval, value == 0 ? 0 : value < 47 ? 47 : value > 168 ? 168 : value);
+  }
+}
+
+TEST(RepeaterPrefsPolicy, FreshDefaultsUseCr8AndUniversal500SecondAgcReset) {
+  TestPrefs p{};
+  savemesh::applyDefaults(p);   // deliberately independent of the configured radio family
+  EXPECT_EQ(savemesh::DEFAULT_LORA_CR, 8);
+  EXPECT_EQ(p.path_hash_mode, 1);
+  EXPECT_EQ(p.multi_acks, 1);
+  EXPECT_EQ(p.loop_detect, 1);
+  EXPECT_EQ(p.advert_interval, 0);
+  EXPECT_EQ(p.flood_advert_interval, 49);
+  EXPECT_EQ(p.agc_reset_interval * 4, 500);
+  EXPECT_FALSE(savemesh::repair(p));
+}
+
+TEST(RepeaterPrefsPolicy, RepairDoesNotReplaceSavedCodingRate) {
+  for (uint8_t saved_cr : {5, 6, 7, 8}) {
+    TestPrefs p{1, 1, 1, 0, 49};
+    p.cr = saved_cr;
+    EXPECT_FALSE(savemesh::repair(p));
+    EXPECT_EQ(p.cr, saved_cr);
+  }
+}
+
+TEST(RepeaterPrefsPolicy, PowersavingDefaultsOnForSupportedNonBridgeBuilds) {
+  EXPECT_TRUE(savemesh::powersavingDefault(true, false));
+  EXPECT_FALSE(savemesh::powersavingDefault(true, true));
+  EXPECT_FALSE(savemesh::powersavingDefault(false, false));
+  EXPECT_FALSE(savemesh::powersavingDefault(false, true));
+}
+
+TEST(RepeaterPrefsPolicy, RxBoostedGainDefaultsHonorBuildFlagsAndSx126xFallback) {
+  constexpr int unset = savemesh::RX_BOOSTED_GAIN_UNSET;
+
+  EXPECT_TRUE(savemesh::rxBoostedGainDefault(1, 0, false));
+  EXPECT_FALSE(savemesh::rxBoostedGainDefault(0, 1, true));
+  EXPECT_TRUE(savemesh::rxBoostedGainDefault(unset, 1, false));
+  EXPECT_FALSE(savemesh::rxBoostedGainDefault(unset, 0, true));
+  EXPECT_TRUE(savemesh::rxBoostedGainDefault(unset, unset, true));
+  EXPECT_FALSE(savemesh::rxBoostedGainDefault(unset, unset, false));
+}
+
+TEST(RepeaterPrefsPolicy, RepairPreservesSavedAgcPowersavingAndRxGainValues) {
+  for (uint16_t value = 0; value <= UINT8_MAX; value++) {
+    TestPrefs p{1, 1, 1, 0, 49, (uint8_t)value, (uint8_t)(value & 1), 7,
+                (uint8_t)value};
+    uint8_t saved_powersaving = p.powersaving_enabled;
+    EXPECT_FALSE(savemesh::repair(p));
+    EXPECT_EQ(p.agc_reset_interval, value);
+    EXPECT_EQ(p.powersaving_enabled, saved_powersaving);
+    EXPECT_EQ(p.cr, 7);
+    EXPECT_EQ(p.rx_boosted_gain, value);
   }
 }
 

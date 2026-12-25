@@ -15,7 +15,7 @@
   #define LORA_SF 10
 #endif
 #ifndef LORA_CR
-  #define LORA_CR 5
+  #define LORA_CR savemesh::DEFAULT_LORA_CR
 #endif
 #ifndef LORA_TX_POWER
   #define LORA_TX_POWER 20
@@ -309,12 +309,18 @@ int MyMesh::handleRequest(ClientInfo *sender, uint32_t sender_timestamp, uint8_t
     stats.n_packets_recv = radio_driver.getPacketsRecv();
     stats.n_packets_sent = radio_driver.getPacketsSent();
     stats.total_air_time_secs = getTotalAirTime() / 1000;
-    stats.total_up_time_secs = uptime_millis / 1000;
+    stats.total_up_time_secs = uptime.getMillis() / 1000;
     stats.n_sent_flood = getNumSentFlood();
     stats.n_sent_direct = getNumSentDirect();
     stats.n_recv_flood = getNumRecvFlood();
     stats.n_recv_direct = getNumRecvDirect();
     stats.err_events = _err_flags;
+#ifdef NRF52_PLATFORM
+    // add error flag for watchdog reset on nrf52 boards
+    if(board.getResetReason() & POWER_RESETREAS_DOG_Msk){
+      stats.err_events |= ERR_EVENT_WATCHDOG_RESET;
+    }
+#endif
     stats.last_snr = (int16_t)(radio_driver.getLastSNR() * 4);
     stats.n_direct_dups = std::min<uint32_t>(((SimpleMeshTables *)getTables())->getNumDirectDups(), 0xFFFF);
     stats.n_flood_dups = std::min<uint32_t>(((SimpleMeshTables *)getTables())->getNumFloodDups(), 0xFFFF);
@@ -610,11 +616,11 @@ bool MyMesh::allowPacketForward(const mesh::Packet *packet) {
     if (packet->payload_len < PUB_KEY_SIZE + 4 + SIGNATURE_SIZE) return false;
     if (_filter_prefs.advert_hours == 0 || !_advert_bloom.active()) return true;   // interval off or no table
     return _advert_bloom.admit(packet->payload, self_id.pub_key,
-                               _filter_prefs.advert_hours, millis());
+                               _filter_prefs.advert_hours, filterMillis());
   }
   static_assert(PAYLOAD_TYPE_REQ == 0 && PAYLOAD_TYPE_ANON_REQ == 7,
                 "Review request flow identifiers");
-  return _request_flow.allow(packet, _filter_prefs.flow, millis());
+  return _request_flow.allow(packet, _filter_prefs.flow, filterMillis());
 }
 
 const char *MyMesh::getLogDateTime() {
@@ -1045,9 +1051,6 @@ MyMesh::MyMesh(mesh::MainBoard &board, mesh::Radio &radio, mesh::MillisecondCloc
       , bridge(&_prefs, _mgr, &rtc)
 #endif
 {
-  _led_board = &board;
-  last_millis = 0;
-  uptime_millis = 0;
   next_local_advert = next_flood_advert = 0;
   dirty_contacts_expiry = 0;
   next_sensor_read = 0;
@@ -1083,6 +1086,18 @@ MyMesh::MyMesh(mesh::MainBoard &board, mesh::Radio &radio, mesh::MillisecondCloc
   _prefs.interference_threshold = 0; // disabled
   _prefs.cad_enabled = 0;            // hardware CAD before TX (off by default; 'set cad on')
   _prefs.loop_detect = LOOP_DETECT_MINIMAL;
+#if defined(NRF52_PLATFORM) || defined(ESP32)
+  constexpr bool powersaving_family = true;
+#else
+  constexpr bool powersaving_family = false;
+#endif
+#if defined(WITH_BRIDGE)
+  constexpr bool bridge_build = true;
+#else
+  constexpr bool bridge_build = false;
+#endif
+  _prefs.powersaving_enabled = savemesh::powersavingDefault(powersaving_family, bridge_build);
+  savemesh::applyDefaults(_prefs);   // a saved setting wins over all of these
 
   // bridge defaults
   _prefs.bridge_enabled = 1;    // enabled
@@ -1100,13 +1115,24 @@ MyMesh::MyMesh(mesh::MainBoard &board, mesh::Radio &radio, mesh::MillisecondCloc
 
   _prefs.adc_multiplier = 0.0f; // 0.0f means use default board multiplier
 
-#if defined(USE_SX1262) || defined(USE_SX1268)
 #ifdef SX126X_RX_BOOSTED_GAIN
-  _prefs.rx_boosted_gain = SX126X_RX_BOOSTED_GAIN;
+  constexpr int sx126x_rx_gain_default = SX126X_RX_BOOSTED_GAIN;
 #else
-  _prefs.rx_boosted_gain = 1; // enabled by default;
+  constexpr int sx126x_rx_gain_default = savemesh::RX_BOOSTED_GAIN_UNSET;
 #endif
+#ifdef RX_BOOSTED_GAIN
+  constexpr int rx_gain_default = RX_BOOSTED_GAIN;
+#else
+  constexpr int rx_gain_default = savemesh::RX_BOOSTED_GAIN_UNSET;
 #endif
+#if defined(USE_SX1262) || defined(USE_SX1268)
+  constexpr bool sx1262_or_sx1268 = true;
+#else
+  constexpr bool sx1262_or_sx1268 = false;
+#endif
+  // A saved setting loaded in begin() overwrites this build default.
+  _prefs.rx_boosted_gain = savemesh::rxBoostedGainDefault(
+      sx126x_rx_gain_default, rx_gain_default, sx1262_or_sx1268);
   _prefs.radio_fem_rxgain = 1;
   _prefs.radio_fem_txgain = 0;
 
@@ -1114,6 +1140,8 @@ MyMesh::MyMesh(mesh::MainBoard &board, mesh::Radio &radio, mesh::MillisecondCloc
   pending_discover_until = 0;
 
   memset(default_scope.key, 0, sizeof(default_scope.key));
+
+  _led_board = &board;   // SaveMeshcore; kept away from lines that upstream edits
 }
 
 void MyMesh::begin(FILESYSTEM *fs) {
@@ -1124,7 +1152,7 @@ void MyMesh::begin(FILESYSTEM *fs) {
   repairRepeaterPrefs();
   _filter_prefs.begin(_fs);
   applyLedMode();
-  if (_filter_prefs.advert_hours != 0 && !_advert_bloom.allocate(millis())) {
+  if (_filter_prefs.advert_hours != 0 && !_advert_bloom.allocate(filterMillis())) {
     MESH_DEBUG_PRINTLN("filter advert: no memory for the advert table, interval disabled");
   }
   _filter_prefs.applyFloodMaxAdvert(_fs, _prefs.flood_max_advert,
@@ -1641,6 +1669,14 @@ void MyMesh::handleCommand(uint32_t sender_timestamp, char *command, char *reply
   }
 }
 
+unsigned long MyMesh::filterMillis() {
+#if defined(NRF52_PLATFORM)
+  return _ms->getMillis();
+#else
+  return millis();
+#endif
+}
+
 // Writes "off", "<N>h" (fmt "%uh") or "<N>" (fmt "%u"). An inactive
 // non-zero setting shows whether a reboot is pending or boot allocation failed.
 void MyMesh::formatAdvertSetting(char* out, size_t size, const char* fmt) const {
@@ -1656,9 +1692,9 @@ void MyMesh::formatAdvertSetting(char* out, size_t size, const char* fmt) const 
 }
 
 void MyMesh::loop() {
-  if (_advert_bloom.active()) _advert_bloom.tick(millis());
+  if (_advert_bloom.active()) _advert_bloom.tick(filterMillis());
   if (millisHasNowPassed(_next_flow_expire)) {   // hourly housekeeping, no airtime
-    _request_flow.expire(millis());
+    _request_flow.expire(filterMillis());
     _next_flow_expire = futureMillis(60UL * 60 * 1000);
   }
 #ifdef WITH_BRIDGE
@@ -1681,15 +1717,18 @@ void MyMesh::loop() {
     updateAdvertTimer(); // schedule next local advert
   }
 
-  if (set_radio_at && millisHasNowPassed(set_radio_at)) { // apply pending (temporary) radio params
-    set_radio_at = 0;                                     // clear timer
+  if (set_radio_at && millisHasNowPassed(set_radio_at) && _radio->tryBeginMaintenance()) {
+    // Keep an expired timer pending until the wrapper reserves a quiet radio.
     radio_driver.setParams(pending_freq, pending_bw, pending_sf, pending_cr);
+    _radio->endMaintenancePreservingRx();
+    set_radio_at = 0;
     MESH_DEBUG_PRINTLN("Temp radio params");
   }
 
-  if (revert_radio_at && millisHasNowPassed(revert_radio_at)) { // revert radio params to orig
-    revert_radio_at = 0;                                        // clear timer
+  if (revert_radio_at && millisHasNowPassed(revert_radio_at) && _radio->tryBeginMaintenance()) {
     radio_driver.setParams(_prefs.freq, _prefs.bw, _prefs.sf, _prefs.cr);
+    _radio->endMaintenancePreservingRx();
+    revert_radio_at = 0;
     MESH_DEBUG_PRINTLN("Radio params restored");
   }
 
@@ -1768,9 +1807,7 @@ void MyMesh::loop() {
   }
 
   // update uptime
-  uint32_t now = millis();
-  uptime_millis += now - last_millis;
-  last_millis = now;
+  uptime.update();
 }
 
 // To check if there is pending work

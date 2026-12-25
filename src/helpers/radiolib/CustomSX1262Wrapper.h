@@ -2,7 +2,7 @@
 
 #include "CustomSX1262.h"
 #include "RadioLibWrappers.h"
-#include "SX126xReset.h"
+#include "SX126xResetPolicy.h"
 
 #ifndef USE_SX1262
 #define USE_SX1262
@@ -13,6 +13,7 @@ public:
   CustomSX1262Wrapper(CustomSX1262& radio, mesh::MainBoard& board) : RadioLibWrapper(radio, board) { }
 
   void setParams(float freq, float bw, uint8_t sf, uint8_t cr) override {
+    idle();  // standby while reconfiguring; the next recvRaw() restarts Rx
     ((CustomSX1262 *)_radio)->setFrequency(freq);
     ((CustomSX1262 *)_radio)->setSpreadingFactor(sf);
     ((CustomSX1262 *)_radio)->setBandwidth(bw);
@@ -46,13 +47,18 @@ public:
     ((CustomSX1262 *)_radio)->sleep(false);
   }
 
+  bool shouldApplyAgcLockupPatch() const override { return true; }
   bool supportsRxBoostedGain() const override { return true; }
   bool setRxBoostedGainMode(bool en) override {
-    return ((CustomSX1262 *)_radio)->setRxBoostedGainMode(en) == RADIOLIB_ERR_NONE;
+    bool success = ((CustomSX1262 *)_radio)->setRxBoostedGainMode(en) == RADIOLIB_ERR_NONE;
+    return rememberRxBoostedGainMode(en, success);
   }
   bool getRxBoostedGainMode() const override {
     return ((CustomSX1262 *)_radio)->getRxBoostedGainMode();
   }
 
-  void doResetAGC() override { sx126xResetAGC((SX126x *)_radio, getRxBoostedGainMode()); }
+  bool doResetAGC() override {
+    return resetSX126xAGC((SX126x *)_radio, requestedRxBoostedGainMode(),
+                          shouldApplyAgcLockupPatch());
+  }
 };

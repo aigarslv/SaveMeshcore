@@ -1,17 +1,12 @@
 
 #define RADIOLIB_STATIC_ONLY 1
 #include "RadioLibWrappers.h"
-
-#define STATE_IDLE       0
-#define STATE_RX         1
-#define STATE_TX_WAIT    3
-#define STATE_TX_DONE    4
-#define STATE_INT_READY 16
+#include "RadioStatePolicy.h"
 
 #define NUM_NOISE_FLOOR_SAMPLES  64
 #define SAMPLING_THRESHOLD  14
 
-static volatile uint8_t state = STATE_IDLE;
+static volatile uint8_t state = radio_state::IDLE;
 
 // this function is called when a complete packet
 // is transmitted by the module
@@ -21,14 +16,14 @@ static
 #endif
 void setFlag(void) {
   // we sent a packet, set the flag
-  state |= STATE_INT_READY;
+  state |= radio_state::INT_READY;
 }
 
 void RadioLibWrapper::begin() {
   _radio->setPacketReceivedAction(setFlag);  // this is also SentComplete interrupt
   _preamble_sf = getSpreadingFactor();
   _radio->setPreambleLength(preambleLengthForSF(_preamble_sf)); // longer preamble for lower SF improves reliability
-  state = STATE_IDLE;
+  state = radio_state::IDLE;
 
   if (_board->getStartupReason() == BD_STARTUP_RX_PACKET) {  // received a LoRa packet (while in deep sleep)
     setFlag(); // LoRa packet is already received
@@ -56,7 +51,12 @@ void RadioLibWrapper::setTxPower(int8_t dbm) {
 
 void RadioLibWrapper::idle() {
   _radio->standby();
-  state = STATE_IDLE;   // need another startReceive()
+
+  // Runtime maintenance owns the state until endMaintenancePreservingRx(). An RX_DONE raised
+  // during standby must remain visible to recvRaw() after maintenance completes.
+  noInterrupts();
+  if (!radio_state::isMaintenance(state)) state = radio_state::IDLE;
+  interrupts();
 }
 
 void RadioLibWrapper::triggerNoiseFloorCalibrate(int threshold) {
@@ -67,16 +67,16 @@ void RadioLibWrapper::triggerNoiseFloorCalibrate(int threshold) {
   }
 }
 
-void RadioLibWrapper::doResetAGC() {
-  _radio->sleep();  // warm sleep to reset analog frontend
+bool RadioLibWrapper::doResetAGC() {
+  return _radio->sleep() == RADIOLIB_ERR_NONE;  // warm sleep to reset analog frontend
 }
 
-void RadioLibWrapper::resetAGC() {
-  // make sure we're not mid-receive of packet!
-  if ((state & STATE_INT_READY) != 0 || isReceivingPacket()) return;
+mesh::AGCResetResult RadioLibWrapper::resetAGC() {
+  if (!tryBeginMaintenance()) return mesh::AGCResetResult::DEFERRED;
 
-  doResetAGC();
-  state = STATE_IDLE;   // trigger a startReceive()
+  bool success = doResetAGC();
+  endMaintenancePreservingRx();
+  if (!success) return mesh::AGCResetResult::FAILED;
 
   // Reset noise floor sampling so it reconverges from scratch.
   // Without this, a stuck _noise_floor of -120 makes the sampling threshold
@@ -85,10 +85,11 @@ void RadioLibWrapper::resetAGC() {
   _noise_floor = 0;
   _num_floor_samples = 0;
   _floor_sample_sum = 0;
+  return mesh::AGCResetResult::SUCCEEDED;
 }
 
 void RadioLibWrapper::loop() {
-  if (state == STATE_RX && _num_floor_samples < NUM_NOISE_FLOOR_SAMPLES) {
+  if (state == radio_state::RX && _num_floor_samples < NUM_NOISE_FLOOR_SAMPLES) {
     if (!isReceivingPacket()) {
       int rssi = getCurrentRSSI();
       if (rssi < _noise_floor + SAMPLING_THRESHOLD) {  // only consider samples below current floor + sampling THRESHOLD
@@ -109,25 +110,102 @@ void RadioLibWrapper::loop() {
   }
 }
 
-void RadioLibWrapper::startRecv() {
+void RadioLibWrapper::startRecv(bool preserve_interrupt) {
+  // A delayed ISR can publish RX_DONE after maintenance was atomically finished.
+  // Leave that packet for recvRaw() instead of issuing a new receive command.
+  if (preserve_interrupt && (state & radio_state::INT_READY) != 0) return;
+
   #if defined(USE_LR2021)
   _radio->standby(); // without this LR2021 can throw -706 when calling startReceive after hardware CAD when side detectors are enabled
   #endif
   int err = _radio->startReceive();
   if (err == RADIOLIB_ERR_NONE) {
-    state = STATE_RX;
+    if (preserve_interrupt) {
+      // Preserve an RX_DONE delivered while startReceive() was using SPI.
+      noInterrupts();
+      state = radio_state::receiveStarted(state);
+      interrupts();
+    } else {
+      state = radio_state::RX;
+    }
   } else {
     MESH_DEBUG_PRINTLN("RadioLibWrapper: error: startReceive(%d)", err);
   }
 }
 
+bool RadioLibWrapper::tryBeginMaintenance() {
+  uint8_t previous_state;
+
+  // Reserve with interrupts off only for the state transition. All radio queries
+  // stay outside this critical section because they may use SPI.
+  noInterrupts();
+  previous_state = state;
+  bool reserved = radio_state::canBeginMaintenance(previous_state);
+  if (reserved) state = radio_state::MAINTENANCE;
+  interrupts();
+  if (!reserved) return false;
+
+  // DIO can already be asserted without its edge having reached setFlag(). Read
+  // RX_DONE directly after reserving, then once more if the packet-state query
+  // did not already prove that maintenance must be deferred.
+  bool rx_done = radio_state::isIrqAsserted(_radio->checkIrq(RADIOLIB_IRQ_RX_DONE));
+  bool receiving_packet = false;
+  if (!rx_done) {
+    receiving_packet = isReceivingPacket();
+    rx_done = radio_state::isIrqAsserted(_radio->checkIrq(RADIOLIB_IRQ_RX_DONE));
+  }
+
+  // Preserve both hardware-latched RX_DONE and an ISR-delivered INT_READY, then
+  // cancel the reservation so normal recvRaw() can consume a completed packet.
+  noInterrupts();
+  state = radio_state::preserveRxDone(state, rx_done);
+  if (radio_state::shouldCancelMaintenance(state, receiving_packet, rx_done)) {
+    state = radio_state::cancelMaintenance(state, previous_state);
+    reserved = false;
+  }
+  interrupts();
+
+  // A preamble can begin after the query and before standby because these radios
+  // expose no preamble-start state event. RX_DONE after reservation is preserved.
+  return reserved;
+}
+
+void RadioLibWrapper::endMaintenancePreservingRx() {
+  bool resume_receive = false;
+
+  noInterrupts();
+  if (radio_state::isMaintenance(state)) {
+    state = radio_state::finishMaintenancePreservingRx(state);
+    resume_receive = radio_state::shouldResumeReceive(state);
+  }
+  interrupts();
+
+  // A pending packet keeps DIO asserted and must be left for recvRaw(). Otherwise
+  // resume synchronously so ESP32 cannot enter light sleep with the radio idle.
+  if (resume_receive) startRecv(true);
+}
+
+void RadioLibWrapper::endMaintenanceDiscardingRx() {
+  (void)_radio->clearIrq(1UL << RADIOLIB_IRQ_RX_DONE);
+
+  bool resume_receive = false;
+  noInterrupts();
+  if (radio_state::isMaintenance(state)) {
+    state = radio_state::finishMaintenanceDiscardingRx(state);
+    resume_receive = true;
+  }
+  interrupts();
+
+  if (resume_receive) startRecv();
+}
+
 bool RadioLibWrapper::isInRecvMode() const {
-  return (state & ~STATE_INT_READY) == STATE_RX;
+  return (state & ~radio_state::INT_READY) == radio_state::RX;
 }
 
 int RadioLibWrapper::recvRaw(uint8_t* bytes, int sz) {
   int len = 0;
-  if (state & STATE_INT_READY) {
+  if (state & radio_state::INT_READY) {
     len = _radio->getPacketLength();
     if (len > 0) {
       if (len > sz) { len = sz; }
@@ -145,16 +223,16 @@ int RadioLibWrapper::recvRaw(uint8_t* bytes, int sz) {
       }
     }
     #if defined(USE_LR2021)
-    state = STATE_RX;     // LR2021 stays in Rx after readData, calling startReceive while still in Rx throws -706 errors
+    state = radio_state::RX;     // LR2021 stays in Rx after readData, calling startReceive while still in Rx throws -706 errors
     #else
-    state = STATE_IDLE;   // need another startReceive()
+    state = radio_state::IDLE;   // need another startReceive()
     #endif
   }
 
-  if (state != STATE_RX) {
+  if (state != radio_state::RX) {
     int err = _radio->startReceive();
     if (err == RADIOLIB_ERR_NONE) {
-      state = STATE_RX;
+      state = radio_state::RX;
     } else {
       MESH_DEBUG_PRINTLN("RadioLibWrapper: error: startReceive(%d)", err);
     }
@@ -170,7 +248,7 @@ bool RadioLibWrapper::startSendRaw(const uint8_t* bytes, int len) {
   _board->onBeforeTransmit();
   int err = _radio->startTransmit((uint8_t *) bytes, len);
   if (err == RADIOLIB_ERR_NONE) {
-    state = STATE_TX_WAIT;
+    state = radio_state::TX_WAIT;
     return true;
   }
   MESH_DEBUG_PRINTLN("RadioLibWrapper: error: startTransmit(%d)", err);
@@ -180,8 +258,8 @@ bool RadioLibWrapper::startSendRaw(const uint8_t* bytes, int len) {
 }
 
 bool RadioLibWrapper::isSendComplete() {
-  if (state & STATE_INT_READY) {
-    state = STATE_IDLE;
+  if (state & radio_state::INT_READY) {
+    state = radio_state::IDLE;
     n_sent++;
     return true;
   }
@@ -191,7 +269,7 @@ bool RadioLibWrapper::isSendComplete() {
 void RadioLibWrapper::onSendFinished() {
   _radio->finishTransmit();
   _board->onAfterTransmit();
-  state = STATE_IDLE;
+  state = radio_state::IDLE;
 }
 
 int16_t RadioLibWrapper::performChannelScan() {
@@ -205,10 +283,10 @@ bool RadioLibWrapper::isChannelActive() {
   // cad: hardware channel activity detection
   if (_cad_enabled) {
     int16_t result = performChannelScan();
-    // scanChannel() triggers DIO interrupt (CAD done) which sets STATE_INT_READY
+    // scanChannel() triggers DIO interrupt (CAD done) which sets radio_state::INT_READY
     // via setFlag() ISR. Clear it before restarting RX so recvRaw() doesn't
     // try to read a non-existent packet and count a spurious recv error.
-    state = STATE_IDLE;
+    state = radio_state::IDLE;
     startRecv();
     if (result != RADIOLIB_CHANNEL_FREE) return true;
   }

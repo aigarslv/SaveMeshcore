@@ -2,13 +2,14 @@
 
 #include "CustomLR1121.h"
 #include "RadioLibWrappers.h"
-#include "LR11x0Reset.h"
+#include "LR11x0ResetPolicy.h"
 
 class CustomLR1121Wrapper : public RadioLibWrapper {
 public:
   CustomLR1121Wrapper(CustomLR1121& radio, mesh::MainBoard& board) : RadioLibWrapper(radio, board) { }
 
   void setParams(float freq, float bw, uint8_t sf, uint8_t cr) override {
+    idle();  // standby while reconfiguring; the next recvRaw() restarts Rx
     ((CustomLR1121 *)_radio)->setFrequency(freq);
     ((CustomLR1121 *)_radio)->setSpreadingFactor(sf);
     ((CustomLR1121 *)_radio)->setBandwidth(bw);
@@ -19,7 +20,10 @@ public:
     ((CustomLR1121 *)_radio)->setMaxPayloadMillis(pm.payloadMillis);
   }
 
-  void doResetAGC() override { lr11x0ResetAGC((LR11x0 *)_radio, ((CustomLR1121 *)_radio)->getFreqMHz(), getRxBoostedGainMode()); }
+  bool doResetAGC() override {
+    return resetLR11x0AGC((LR11x0 *)_radio, ((CustomLR1121 *)_radio)->getFreqMHz(),
+                           requestedRxBoostedGainMode());
+  }
   bool lastRxHadCRC() override {
     bool crc = true;
     ((CustomLR1121 *)_radio)->getLoRaRxHeaderInfo(NULL, &crc);
@@ -51,7 +55,8 @@ public:
   
   bool supportsRxBoostedGain() const override { return true; }
   bool setRxBoostedGainMode(bool en) override {
-    return ((CustomLR1121 *)_radio)->setRxBoostedGainMode(en) == RADIOLIB_ERR_NONE;
+    bool success = ((CustomLR1121 *)_radio)->setRxBoostedGainMode(en) == RADIOLIB_ERR_NONE;
+    return rememberRxBoostedGainMode(en, success);
   }
   bool getRxBoostedGainMode() const override {
     return ((CustomLR1121 *)_radio)->getRxBoostedGainMode();
