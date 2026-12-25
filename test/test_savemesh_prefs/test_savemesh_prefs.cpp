@@ -561,7 +561,6 @@ TEST(AdvertBloom, UnallocatedAdmitsEverythingAndTickIsNoOp) {
   uint8_t a[32]{}, local[32]{};
   savemesh::AdvertBloom f;
   EXPECT_FALSE(f.active());
-  EXPECT_FALSE(f.allocationFailed());
   EXPECT_TRUE(f.admit(a, local, 40, 0));
   EXPECT_TRUE(f.admit(a, local, 40, 1));
   f.tick(100 * H);
@@ -574,32 +573,15 @@ TEST(AdvertBloom, AllocateReleaseLifecycle) {
   savemesh::AdvertBloom f;
   ASSERT_TRUE(f.allocate());
   EXPECT_TRUE(f.active());
-  EXPECT_FALSE(f.allocationFailed());
   ASSERT_TRUE(f.allocate());   // idempotent, keeps history
   EXPECT_TRUE(f.admit(a, local, 40, 10));
   EXPECT_FALSE(f.admit(a, local, 40, 11));
   f.release();
   EXPECT_FALSE(f.active());
-  EXPECT_FALSE(f.allocationFailed());
   EXPECT_TRUE(f.admit(a, local, 40, 12));
   f.release();   // safe twice
   ASSERT_TRUE(f.allocate());
   EXPECT_TRUE(f.admit(a, local, 40, 13));   // history is empty again
-}
-
-TEST(AdvertBloom, AllocationFailureStateClearsOnRelease) {
-  savemesh::AdvertBloom f;
-  f.simulateAllocationFailure();
-  EXPECT_FALSE(f.active());
-  EXPECT_TRUE(f.allocationFailed());
-
-  f.release();   // intentional filter advert off
-  EXPECT_FALSE(f.active());
-  EXPECT_FALSE(f.allocationFailed());
-
-  ASSERT_TRUE(f.allocate());
-  EXPECT_TRUE(f.active());
-  EXPECT_FALSE(f.allocationFailed());
 }
 
 TEST(AdvertBloom, SettingWhileUnallocatedIsPending) {
@@ -607,7 +589,6 @@ TEST(AdvertBloom, SettingWhileUnallocatedIsPending) {
   savemesh::AdvertBloom f;
   uint8_t hours = 40;
   EXPECT_TRUE(hours != 0 && !f.active());   // pending reboot
-  EXPECT_FALSE(f.allocationFailed());
   ASSERT_TRUE(f.allocate());
   EXPECT_FALSE(hours != 0 && !f.active());
   f.release();

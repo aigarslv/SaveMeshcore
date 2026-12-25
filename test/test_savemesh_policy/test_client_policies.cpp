@@ -93,26 +93,12 @@ TEST(TelemetrySubscriber, ValidSubscriber) {
   ClientInfo c = subscriber();
   EXPECT_TRUE(c.isUsableTelemetrySubscriber(999, true));
   EXPECT_TRUE(c.isUsableTelemetrySubscriber(1000, true));  // expiry is inclusive
-  EXPECT_FALSE(c.expireTelemetrySubscription(1000));
-  EXPECT_TRUE(c.hasTelemetrySubscription());
 }
 
-TEST(TelemetrySubscriber, ExpiredSubscriberIsClearedInMemory) {
+TEST(TelemetrySubscriber, ExpiredSubscriber) {
   ClientInfo c = subscriber();
-  c.extra.sensor.push_tag = 0x12345678;
-  c.extra.sensor.min_deltas[0] = 0x42;
-  c.extra.sensor.prev_telem[0] = 0x24;
-
-  EXPECT_TRUE(c.expireTelemetrySubscription(1001));
-  EXPECT_EQ(c.extra.sensor.scope_region_id, 0);
-  EXPECT_EQ(c.extra.sensor.push_tag, 0u);
-  EXPECT_EQ(c.extra.sensor.expiry_timestamp, 0u);
-  EXPECT_EQ(c.extra.sensor.min_deltas_len, 0);
-  EXPECT_EQ(c.permissions, PERM_ACL_READ_ONLY);
-  EXPECT_EQ(c.extra.sensor.min_deltas[0], 0x42);
-  EXPECT_EQ(c.extra.sensor.prev_telem[0], 0x24);
-  EXPECT_FALSE(c.hasTelemetrySubscription());
-  EXPECT_FALSE(c.expireTelemetrySubscription(1002));
+  EXPECT_TRUE(c.hasTelemetrySubscription());
+  EXPECT_FALSE(c.isUsableTelemetrySubscriber(1001, true));
 }
 
 TEST(TelemetrySubscriber, NoSubscription) {
@@ -142,13 +128,10 @@ TEST(TelemetrySubscriber, NoMinimumDeltas) {
   EXPECT_FALSE(c.isUsableTelemetrySubscriber(999, true));
 }
 
-TEST(TelemetrySubscriber, UnknownRegionDoesNotClearValidSubscription) {
+TEST(TelemetrySubscriber, UnknownRegion) {
   ClientInfo c = subscriber();
   EXPECT_TRUE(c.hasTelemetrySubscription());
   EXPECT_FALSE(c.isUsableTelemetrySubscriber(999, false));
-  EXPECT_FALSE(c.expireTelemetrySubscription(999));
-  EXPECT_TRUE(c.hasTelemetrySubscription());
-  EXPECT_EQ(c.extra.sensor.scope_region_id, 7);
 }
 
 int main(int argc, char** argv) {

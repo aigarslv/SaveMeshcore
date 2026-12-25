@@ -17,7 +17,6 @@ class AdvertBloom {
   static constexpr unsigned Probes = 5;
   uint8_t* age = nullptr;
   uint32_t last = 0;
-  bool allocation_failed = false;
 
   static uint32_t mix(uint32_t x) {
     x ^= x >> 16;
@@ -40,11 +39,7 @@ public:
   bool allocate(uint32_t now = 0) {
     if (age) return true;
     age = new (std::nothrow) uint8_t[Cells];
-    if (!age) {
-      allocation_failed = true;
-      return false;
-    }
-    allocation_failed = false;
+    if (!age) return false;
     memset(age, 255, Cells);
     last = now;
     return true;
@@ -53,18 +48,9 @@ public:
   void release() {
     delete[] age;
     age = nullptr;
-    allocation_failed = false;
   }
 
   bool active() const { return age != nullptr; }
-  bool allocationFailed() const { return allocation_failed; }
-
-#ifdef SAVEMESH_ADVERT_BLOOM_TEST
-  void simulateAllocationFailure() {
-    release();
-    allocation_failed = true;
-  }
-#endif
 
   // 0 or "off" (any case) disables the relay interval, otherwise 23-254 hours.
   static bool parseHours(const char* arg, uint16_t* hours) {
