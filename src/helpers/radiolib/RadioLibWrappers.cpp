@@ -72,11 +72,10 @@ void RadioLibWrapper::doResetAGC() {
 }
 
 void RadioLibWrapper::resetAGC() {
-  // make sure we're not mid-receive of packet!
-  if ((state & radio_state::INT_READY) != 0 || isReceivingPacket()) return;
+  if (!tryBeginMaintenance()) return;
 
   doResetAGC();
-  state = radio_state::IDLE;   // trigger a startReceive()
+  endMaintenancePreservingRx();   // synchronously restart Rx unless a packet completed
 
   // Reset noise floor sampling so it reconverges from scratch.
   // Without this, a stuck _noise_floor of -120 makes the sampling threshold
