@@ -62,7 +62,7 @@ The check uses safe commit mappings, review-only commit mappings, issue and pull
 | `esp32-sleep` | #36 | auto | ESP32 powersaving after 24.9 days. | only here |
 | `sensecap-boot-lock` | #40 | auto | SenseCAP Solar power management, low-voltage boot lock, and radio shutdown. | safely mapped upstream from PR 4004 |
 | `cryptocell-sleep` | #41 | auto | Clear the nRF52 CryptoCell interrupt before sleep. | only here |
-| `safe-node-prefs` | #49 | auto | Verified, power-safe saving of `/prefs.json`, a CLI error when a save fails, and no automatic saves after a failed read. | PR 3763 is open and covers more files; review another implementation |
+| `safe-node-prefs` | #49 | auto | Verified, power-safe saving of `/prefs.json`, a CLI error and an undone command when a save fails, and no automatic saves after a failed read. | PR 3763 is open and covers more files; review another implementation |
 | `timed-work-sleep` | #49 | auto | Stay awake for a tempradio change or a delayed received packet that is due within one sleep period. | only here |
 | `rxgain-save` | #49 | auto | Save `radio.rxgain` only when the radio accepts it. | only here |
 
