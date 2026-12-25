@@ -2,6 +2,14 @@ name: Sync upstream repeater release
 
 on:
   workflow_dispatch:
+    inputs:
+      keep:
+        description: 'Patches to keep although the release may have its own version (names from docs/upstream-patches.md)'
+        required: false
+        type: string
+
+env:
+  KEEP_PATCHES: ${{ inputs.keep }}
 
 # Validation executes newly merged upstream code, so it is read-only. Only the
 # small publish job can push after reproducing the validated tree exactly.
@@ -85,6 +93,21 @@ jobs:
             exit 1
           fi
 
+      - name: Show which SaveMeshcore patches the release contains
+        if: steps.release.outputs.update == 'true'
+        shell: bash
+        env:
+          RELEASE_TAG: ${{ steps.release.outputs.tag }}
+        run: |
+          set -euo pipefail
+          {
+            echo '```'
+            bash bin/upstream-patches.sh check "$RELEASE_TAG"
+            echo '```'
+          } | tee -a "$GITHUB_STEP_SUMMARY"
+
+      # Patches that the release contains as the same commits are removed first.
+      # Stops if the release may contain its own version of one.
       - name: Build candidate merge
         if: steps.release.outputs.update == 'true'
         shell: bash
@@ -94,7 +117,7 @@ jobs:
           set -euo pipefail
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
-          git merge --no-edit "$RELEASE_TAG"
+          bash bin/upstream-patches.sh sync "$RELEASE_TAG"
 
       - name: Set up build environment
         if: steps.release.outputs.update == 'true'
@@ -141,7 +164,7 @@ jobs:
           git fetch --force upstream "+refs/tags/${RELEASE_TAG}:refs/tags/${RELEASE_TAG}"
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
-          git merge --no-edit "$RELEASE_TAG"
+          bash bin/upstream-patches.sh sync "$RELEASE_TAG"
 
       - name: Set up build environment
         uses: ./.github/actions/setup-build-environment
@@ -186,7 +209,7 @@ jobs:
             git fetch --force upstream "refs/tags/${RELEASE_TAG}:refs/tags/${RELEASE_TAG}"
             git config user.name 'github-actions[bot]'
             git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
-            git merge --no-edit "$RELEASE_TAG"
+            bash bin/upstream-patches.sh sync "$RELEASE_TAG"
           fi
 
           actual_tree=$(git rev-parse 'HEAD^{tree}')

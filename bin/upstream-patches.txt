@@ -1,0 +1,28 @@
+# SaveMeshcore patches that may also arrive with a MeshCore release.
+# Used by bin/upstream-patches.sh and the "Sync upstream repeater release" workflow.
+# Explained in docs/upstream-patches.md
+#
+# Fields, separated by "|":
+#   name | our PR | our final logical commits, newest first |
+#   safely equivalent upstream commits, or - | earlier/review-only upstream commits, or - |
+#   upstream issue or PR numbers, or - | file::regex that hints at another version upstream, or - |
+#   removal mode (auto or manual) | what it does
+# A regex starting with "!" hints when it no longer matches. "manual" rows share later corrections
+# or merge resolutions and are never dropped automatically.
+radio-maintenance|39|c759b2900ab4f9cc315a55fa75e5d5a87c88880d|-|-|#2062|src/helpers/radiolib/RadioLibWrappers.cpp::checkIrq\(RADIOLIB_IRQ_RX_DONE|auto|Recover stopped receivers while preserving or discarding RX buffers deliberately
+safe-agc-reset|38|0cf9eea623a76e93a1be1dce1df911cc2147affa|-|-|#3749 #4068|src/helpers/radiolib/SX126xSafeResetAGC.h::sx126xSafeResetAGC|auto|Reset SX126x and LR11x0 receivers safely
+quiet-agc-reset|38|a755756713dcef696dfe08e9cf2f3836dce12d8c|-|-|#3752|src/AgcQuietPolicy.h::shouldDefer|auto|Defer routine AGC resets on active channels
+agc-reset-result|39|6bea8982d2c6424898dcf8cb7b68d2cfc1a4e0e0|-|-|-|src/Dispatcher.cpp::reset_result == AGCResetResult::SUCCEEDED|auto|Retry failed AGC resets and preserve requested receive gain with explicit results
+fresh-defaults|39|23ac5cb7d5f427f4f9067ff16c623cc1c2b82240|-|-|-|-|auto|Set fresh repeater radio and power defaults
+rak4631-leds|37|95bd3e3173865e6d4b251467690057c9e12e532a|4403fa5978ed98f8d295b42f359ec98edb96cc50|-|#3602 #4130|-|auto|Turn RAK4631 LEDs off after shutdown
+gat562-power|37|3652aa5f75ee19bba9e9dbe3c0e3f9284d25ff4b 70bf0d3f798a9c70b895bb4b72016c6b0c32895d|8e48a5949e8a0454a9617f680eb875a3cfb95ea8 075c922c736427054d9d4efc86a32d64263994c4|-|#4163|-|auto|Control GAT562 30S GPS and radio power
+retune|37|c93f9990aea33f8d9b986ed3a8af1c57c6be541a|-|53f604910398d63eab671a800218588e5e392211 fd138227de4c1a1362dd87d89c7e75c6f71f0c3e|#4037|examples/simple_repeater/MyMesh.cpp::tryBeginMaintenance\(\)|auto|Reserve the radio for runtime reconfiguration
+nrf52-timers|39|dd5df293ba9eccec91b2f4e1d9d8a8e7fd708c4d|-|1563e72a2def0405201e98e471b4e1d740ba9f6f|#3595 #3565|src/helpers/MonotonicCounter.h::class MonotonicCounter|auto|Keep nRF52 millisecond timers monotonic
+airtime-refill|39|1091af7bfc0170aa47bfb1b7cef6b0f58ae3bbf8|-|02099f855222fc1dcc0275c1e2af43577d3e4d50|#3988 #3990|-|auto|Carry the transmit airtime budget fractional refill
+agc-bit-sx1262|37|4fd1e7c835452c822f0bb4094fca439f4e11f193|-|5c2e3c099adf317623be5e7b07424e1a2281c295|#3824|src/helpers/radiolib/CustomSX1262.h::applyAgcLockupFix|auto|Apply the 0x8B5 receiver fix to SX1262
+agc-bit-sx1268-llcc68|37|8096cb75ba7278442212a45a084c5f5c069705f8|-|-|#3824|src/helpers/radiolib/SX126xAgcLockupFix.h::sx126xApplyAgcLockupFix|auto|Apply the 0x8B5 receiver fix to SX1268 and LLCC68
+nrf52-watchdog|37|7053b410d865ac4da9d6a4a39d3656f23f81d4ca 84170f5b65f031d3d74ac03cf610a73c9603af03 7fdde1e75d2f10b2bd39069e1cf1c6fe9c2b1667 00b26934a836aa4a9a8088c67c129e7f52389cc9 c0100bb3ae5ba9caea7d1e1ce36f082acf8ae25a|6c4ce0eb50056d2092f5580c80126350b04f7118 a90399f7623a20da93766dd4bb55e33ebb6eaab8 2dbe0561fa305c607102e9734b147f19382c07e2 b8b0b324d71e8c1f6701118ee15a32e4b3252834|-|#4033 #4049|-|auto|Add the nRF52 90 s watchdog and larger serial buffer
+acl-telemetry-bloom|39|ef80972a036f60a2314046fbce2516a71c85ba60|-|-|#4165|src/helpers/ClientACL.h::isUsableTelemetrySubscriber|auto|Avoid unchanged ACL writes and idle telemetry reads and report Bloom allocation failures
+esp32-sleep|36|05334182498f91342503a52297834ce9fb2ff44b|-|-|-|examples/simple_repeater/main.cpp::static bool sleep_allowed = false|auto|Keep ESP32 powersaving working after 24.9 days
+sensecap-boot-lock|40|307cd4833cbc097813294ab92ee8d62c9177f1cd 488b861ac5980edd5ec1facc1ab55e4366fcccba|c7b6e69a8a4d19bbf24836a226004f04758b174e 392d3eb095c4704ea4a4ef86dc1fc5fe685c9217|-|#4004 #4071|variants/sensecap_solar/platformio.ini::NRF52_POWER_MANAGEMENT|auto|Enable the SenseCAP Solar low-voltage boot lock
+cryptocell-sleep|41|43036b697d4ab05838537d064888d2cb19da379f|-|-|-|src/helpers/NRF52Board.cpp::ClearPendingIRQ\(CRYPTOCELL|auto|Clear the nRF52 CryptoCell interrupt before sleep
