@@ -84,6 +84,11 @@ TEST(ClientSavedAccess, NewAdminStateDiffersFromEmptySlot) {
   EXPECT_FALSE(after.hasSameSavedAccess(before));
 }
 
+TEST(TelemetrySubscriber, CandidateSubscription) {
+  ClientInfo c = subscriber();
+  EXPECT_TRUE(c.hasTelemetrySubscription());
+}
+
 TEST(TelemetrySubscriber, ValidSubscriber) {
   ClientInfo c = subscriber();
   EXPECT_TRUE(c.isUsableTelemetrySubscriber(999, true));
@@ -92,34 +97,40 @@ TEST(TelemetrySubscriber, ValidSubscriber) {
 
 TEST(TelemetrySubscriber, ExpiredSubscriber) {
   ClientInfo c = subscriber();
+  EXPECT_TRUE(c.hasTelemetrySubscription());
   EXPECT_FALSE(c.isUsableTelemetrySubscriber(1001, true));
 }
 
 TEST(TelemetrySubscriber, NoSubscription) {
   ClientInfo c{};
+  EXPECT_FALSE(c.hasTelemetrySubscription());
   EXPECT_FALSE(c.isUsableTelemetrySubscriber(0, true));
 }
 
 TEST(TelemetrySubscriber, DeletedClient) {
   ClientInfo c = subscriber();
   c.permissions = 0;
+  EXPECT_FALSE(c.hasTelemetrySubscription());
   EXPECT_FALSE(c.isUsableTelemetrySubscriber(999, true));
 }
 
 TEST(TelemetrySubscriber, NoScopeRegion) {
   ClientInfo c = subscriber();
   c.extra.sensor.scope_region_id = 0;
+  EXPECT_FALSE(c.hasTelemetrySubscription());
   EXPECT_FALSE(c.isUsableTelemetrySubscriber(999, true));
 }
 
 TEST(TelemetrySubscriber, NoMinimumDeltas) {
   ClientInfo c = subscriber();
   c.extra.sensor.min_deltas_len = 0;
+  EXPECT_FALSE(c.hasTelemetrySubscription());
   EXPECT_FALSE(c.isUsableTelemetrySubscriber(999, true));
 }
 
 TEST(TelemetrySubscriber, UnknownRegion) {
   ClientInfo c = subscriber();
+  EXPECT_TRUE(c.hasTelemetrySubscription());
   EXPECT_FALSE(c.isUsableTelemetrySubscriber(999, false));
 }
 

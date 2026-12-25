@@ -51,12 +51,16 @@ struct ClientInfo {
            memcmp(shared_secret, other.shared_secret, sizeof(shared_secret)) == 0;
   }
 
+  // True when this client has all fields required for a telemetry subscription.
+  bool hasTelemetrySubscription() const {
+    return permissions != 0 && extra.sensor.scope_region_id != 0 &&
+           extra.sensor.min_deltas_len != 0;
+  }
+
   // True when a periodic telemetry push should target this client at `now`.
   // The caller supplies region_exists because that lookup needs the RegionMap.
   bool isUsableTelemetrySubscriber(uint32_t now, bool region_exists) const {
-    if (permissions == 0 || extra.sensor.scope_region_id == 0 || extra.sensor.min_deltas_len == 0) {
-      return false;
-    }
+    if (!hasTelemetrySubscription()) return false;
     if (now > extra.sensor.expiry_timestamp) return false;  // subscription expired
     return region_exists;
   }

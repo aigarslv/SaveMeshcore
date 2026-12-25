@@ -1691,21 +1691,33 @@ void MyMesh::loop() {
   // millis timer first: with an RTC chip every getCurrentTime() is an I2C transaction
   if (millisHasNowPassed(next_sensor_read)) {
     next_sensor_read = futureMillis(SENSOR_READ_INTERVAL_SECS * 1000);
-    uint32_t curr = getRTCClock()->getCurrentTime();
-    // Only read the battery/sensors/temperature when a telemetry push can
-    // actually be sent. The timer still advances so this check stays cheap.
-    bool has_subscriber = false;
+
+    bool has_subscription_candidate = false;
     for (int i = 0; i < acl.getNumClients(); i++) {
       auto c = acl.getClientByIdx(i);
-      if (c->permissions == 0 || c->extra.sensor.scope_region_id == 0 ||
-          c->extra.sensor.min_deltas_len == 0) continue;
-      bool region_exists = region_map.findById(c->extra.sensor.scope_region_id) != NULL;
-      if (c->isUsableTelemetrySubscriber(curr, region_exists)) {
-        has_subscriber = true;
+      if (c->hasTelemetrySubscription()) {
+        has_subscription_candidate = true;
         break;
       }
     }
 
+    uint32_t curr = 0;
+    bool has_subscriber = false;
+    if (has_subscription_candidate) {
+      curr = getRTCClock()->getCurrentTime();
+      for (int i = 0; i < acl.getNumClients(); i++) {
+        auto c = acl.getClientByIdx(i);
+        if (!c->hasTelemetrySubscription()) continue;
+        bool region_exists = region_map.findById(c->extra.sensor.scope_region_id) != NULL;
+        if (c->isUsableTelemetrySubscriber(curr, region_exists)) {
+          has_subscriber = true;
+          break;
+        }
+      }
+    }
+
+    // Only read the battery/sensors/temperature when a telemetry push can
+    // actually be sent. The timer still advances so this check stays cheap.
     if (has_subscriber) {
       telemetry.reset();
       telemetry.addVoltage(TELEM_CHANNEL_SELF, (float)board.getBattMilliVolts() / 1000.0f);
@@ -1720,8 +1732,7 @@ void MyMesh::loop() {
       // compare with previous telemetry, check if any deltas are greater than subscriber minimums
       for (int i = 0; i < acl.getNumClients(); i++) {
         auto c = acl.getClientByIdx(i);
-        if (c->permissions == 0 || c->extra.sensor.scope_region_id == 0 ||
-            c->extra.sensor.min_deltas_len == 0) continue;
+        if (!c->hasTelemetrySubscription()) continue;
         RegionEntry* r = region_map.findById(c->extra.sensor.scope_region_id);
         if (!c->isUsableTelemetrySubscriber(curr, r != NULL)) continue;  // subscription expired or unknown region
         if (telemHasChanged(c)) {
