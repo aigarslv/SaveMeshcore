@@ -73,4 +73,5 @@ jobs:
           matrix.environment == 'nucleo_wl55jc_repeater'
         run: >-
           python3 .github/scripts/check_platformio_flash_size.py
+          97
           "${RUNNER_TEMP}/platformio-${{ matrix.environment }}.log"
