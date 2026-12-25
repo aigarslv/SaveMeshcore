@@ -185,6 +185,20 @@ void RadioLibWrapper::endMaintenancePreservingRx() {
   if (resume_receive) startRecv(true);
 }
 
+void RadioLibWrapper::endMaintenanceDiscardingRx() {
+  (void)_radio->clearIrq(1UL << RADIOLIB_IRQ_RX_DONE);
+
+  bool resume_receive = false;
+  noInterrupts();
+  if (radio_state::isMaintenance(state)) {
+    state = radio_state::finishMaintenanceDiscardingRx(state);
+    resume_receive = true;
+  }
+  interrupts();
+
+  if (resume_receive) startRecv();
+}
+
 bool RadioLibWrapper::isInRecvMode() const {
   return (state & ~radio_state::INT_READY) == radio_state::RX;
 }

@@ -2,7 +2,7 @@
 
 #include "CustomSX1268.h"
 #include "RadioLibWrappers.h"
-#include "SX126xSafeResetAGC.h"
+#include "SX126xReset.h"
 
 #ifndef USE_SX1268
 #define USE_SX1268
@@ -44,16 +44,14 @@ public:
   }
   uint8_t getSpreadingFactor() const override { return ((CustomSX1268 *)_radio)->spreadingFactor; }
 
+  bool shouldApplyAgcLockupPatch() const override { return true; }
   bool supportsRxBoostedGain() const override { return true; }
   bool setRxBoostedGainMode(bool en) override {
-    bool success = ((CustomSX1268 *)_radio)->setRxBoostedGainMode(en) == RADIOLIB_ERR_NONE;
-    return rememberRxBoostedGainMode(en, success);
+    return ((CustomSX1268 *)_radio)->setRxBoostedGainMode(en) == RADIOLIB_ERR_NONE;
   }
   bool getRxBoostedGainMode() const override {
     return ((CustomSX1268 *)_radio)->getRxBoostedGainMode();
   }
 
-  bool doResetAGC() override {
-    return sx126xSafeResetAGC((SX126x *)_radio, requestedRxBoostedGainMode(), true);
-  }
+  void doResetAGC() override { sx126xResetAGC((SX126x *)_radio, getRxBoostedGainMode(), shouldApplyAgcLockupPatch()); }
 };
